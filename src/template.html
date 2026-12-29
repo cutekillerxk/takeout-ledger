@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="@@CSP@@">
+  <title>Takeout Ledger · Google Photos ZIP checker</title>
+  <meta name="description" content="Compare Google Photos Takeout ZIPs before extraction. Catch path conflicts, match JSON sidecars across parts, and resume with a private ledger. Runs offline.">
+  <link rel="icon" href="data:image/svg+xml,@@ICON@@">
+  <style>@@STYLE@@</style>
+</head>
+<body>
+  <header id="header"></header>
+  <main id="main" tabindex="-1"></main>
+  <footer id="footer"></footer>
+  <input hidden id="files" type="file" multiple accept=".zip,.jsonl">
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div id="drag" hidden></div>
+  <div id="announce" class="sr" role="status" aria-live="polite"></div>
+  <noscript>Takeout Ledger requires JavaScript. All file processing runs locally. 请启用 JavaScript，所有文件处理都在本地完成。</noscript>
+  <script>@@SCRIPT@@</script>
+</body>
+</html>
