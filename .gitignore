@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.tmp/
+test-results/
+*.zip
+*.jsonl
+*.csv
+.env*
+.DS_Store
+Thumbs.db
