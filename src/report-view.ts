@@ -1,20 +1,12 @@
-import type { Item, ResultPage, Row, Section, Series, Summary, Volume } from './core/analyze.ts';
+import type { Item, ResultPage, Row, Section, Summary, Volume } from './core/analyze.ts';
+import { gapsFor, serial, staging } from './core/plan.ts';
 import { hex32 } from './core/reports.ts';
 import { bytes, html, icon, labels, numbers, risks, statuses, t } from './ui.ts';
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
-const serial = (i: number) => 'S' + String(i + 1).padStart(2, '0');
 const shortPart = (v: Volume) => serial(v.series) + (v.token ? ' · ' + v.token : '');
-const staging = (s: Series, i: number) => s.known ? s.key + '/' : 'isolated-' + serial(i) + '/';
 const sections: Section[] = ['conflicts', 'split', 'loose', 'repeats', 'media'];
-
-function gapsFor(s: Series) {
-  return s.gaps.map(([start, end]) => {
-    const n = String(start).padStart(3, '0');
-    return start === end ? n : n + '–' + String(end).padStart(3, '0');
-  }).join(', ');
-}
 
 function title(s: Summary) {
   const n = numbers(s.counts.conflicts);
@@ -182,6 +174,7 @@ export function plan(s: Summary, demo: boolean) {
       <div><dt>${t('Both on disk, estimated', '两者共存估算')}</dt><dd>${bytes(s.bytes + s.expanded)}</dd></div>
     </dl>
     <p class="caption">${t('Based on declared sizes, before filesystem overhead. Check every series against the original part list, including the last ZIP.', '基于目录标示大小，不含文件系统开销。请核对每个系列的原始列表，特别是最后一卷。')}</p>
+    <button class="btn secondary" data-act="save-plan">${icon('down')} ${t('Save private plan', '下载私人计划')} · TXT</button>
     ${s.series.map((group, index) => html`<section class="plan-group">
       <h3><span class="series-badge">${serial(index)}</span> <span class="mono">${staging(group, index)}</span></h3>
       ${!group.known && html`<p class="gap">${t('Unknown archive name. This ZIP is isolated.', '文件名未识别，此 ZIP 已独立处理。')}</p>`}
@@ -209,6 +202,9 @@ export function exportsView(demo: boolean) {
     <button data-act="download" data-format="csv">${icon('rows', 22)}<span>
       <b>${t('Private file list', '私人文件明细')} · CSV</b>
       <small>${t('Review all paths, matches and conflicts in a spreadsheet.', '在表格中查看所有路径、配对和冲突。')}</small></span>${icon('down')}</button>
+    <button data-act="save-plan">${icon('layers', 22)}<span>
+      <b>${t('Private ZIP plan', '私人分卷计划')} · TXT</b>
+      <small>${t('Keep the folder plan, gaps, linked ZIPs and size estimates.', '保存建议目录、卷号缺口、关联分卷和空间估算。')}</small></span>${icon('down')}</button>
     <button data-act="download" data-format="totals">${icon('paper', 22)}<span>
       <b>${t('Counts only', '纯计数汇总')} · JSON</b>
       <small>${t('For sharing. Omits names, dates, file sizes and CRCs.', '方便分享，不含名称、日期、文件大小和 CRC。')}</small></span>${icon('down')}</button>

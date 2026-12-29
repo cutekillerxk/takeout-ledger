@@ -159,8 +159,15 @@ export async function collect(
     checkAbort(signal);
     const update = (n: number, total: number) => progress?.(file.name, i + 1, files.length, total ? n / total : 0);
     update(0, 1);
-    if (/\.zip$/i.test(file.name)) add(await readArchive(file, signal, update));
-    else if (/\.jsonl$/i.test(file.name)) {
+    if (/\.zip$/i.test(file.name)) {
+      // A reselected part may legitimately fit when a new part would not.
+      const remaining = parts.has(identity(file.name)) ? limits : {
+        records: limits.records - records,
+        centralBytes: limits.centralBytes - indexes,
+        pathCharacters: limits.pathCharacters - chars,
+      };
+      add(await readArchive(file, signal, update, remaining));
+    } else if (/\.jsonl$/i.test(file.name)) {
       for await (const part of readLedger(file, signal, update)) add(part);
     } else throw new InputError('unsupported');
   }

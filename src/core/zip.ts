@@ -39,11 +39,13 @@ async function directory(file: Archive): Promise<Directory> {
     pos = offset + i;
     end = new DataView(tail.buffer, i, 22);
   }
-  expect(u16(end, 4) === 0 && u16(end, 6) === 0 && u16(end, 8) === u16(end, 10), 'multipleDisks');
+  const disk = u16(end, 4), first = u16(end, 6);
+  expect((!disk || disk === MAX16) && (!first || first === MAX16)
+    && (u16(end, 8) === u16(end, 10) || u16(end, 8) === MAX16), 'multipleDisks');
   let count = u16(end, 10), length = u32(end, 12), start = u32(end, 16);
 
   // Some writers emit ZIP64 even when none of the old fields has overflowed.
-  if (start + length !== pos || length === MAX32 || start === MAX32) {
+  if (start + length !== pos || length === MAX32 || start === MAX32 || disk || first || u16(end, 8) !== count) {
     const locator = await read(file, pos - 20, 20);
     expect(u32(locator, 0) === LOCATOR, 'brokenZip');
     expect(u32(locator, 4) === 0 && u32(locator, 16) === 1, 'multipleDisks');
@@ -126,15 +128,20 @@ function member(view: DataView, p: number, centralStart: number): Member {
   return { path, bytes, crc, folder };
 }
 
+type Remaining = { records: number; centralBytes: number; pathCharacters: number };
+
 export async function readArchive(
   file: Archive,
   signal?: AbortSignal,
   onProgress?: (completed: number, total: number) => void,
+  remaining: Remaining = limits,
 ): Promise<Part> {
   checkAbort(signal);
   expect(validArchiveName(file.name), 'filename');
   expect(integer(file.size), 'number');
   const { start, count, length } = await directory(file);
+  expect(count <= remaining.records, 'tooManyRecords');
+  expect(length <= remaining.centralBytes, 'tooMuchIndex');
   const entries: Entry[] = [];
   let p = 0, records = 0, expanded = 0, chars = 0;
   while (p < length) {
@@ -151,7 +158,7 @@ export async function readArchive(
       expanded = checkedAdd(expanded, bytes);
       if (!folder && (isMedia(path) || sidecarTarget(path))) {
         chars += path.length;
-        expect(chars <= limits.pathCharacters, 'tooManyPaths');
+        expect(chars <= remaining.pathCharacters, 'tooManyPaths');
         entries.push([path, bytes, crc]);
       }
       records++;

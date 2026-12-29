@@ -1,4 +1,5 @@
 import type { ResultPage, Section, Summary } from './core/analyze.ts';
+import { privatePlan } from './core/plan.ts';
 import { footer, header, help, landing } from './landing.ts';
 import type { Download, Reply, Request } from './protocol.ts';
 import { dashboard, exportsView, plan, results, tabs } from './report-view.ts';
@@ -105,8 +106,9 @@ function clearSession() {
   window.scrollTo(0, 0);
 }
 
-function download(format: Download, blob: Blob) {
-  const names: Record<Download, string> = {
+function download(format: Download | 'plan', blob: Blob) {
+  const names: Record<Download | 'plan', string> = {
+    plan: 'takeout-ledger-plan-private.txt',
     ledger: 'takeout-ledger-private.jsonl',
     totals: 'takeout-ledger-counts.json',
     csv: 'takeout-ledger-private.csv',
@@ -216,6 +218,10 @@ document.addEventListener('click', event => {
     case 'help': dialog(t('How it works', '使用指南'), help()); break;
     case 'exports': dialog(t('Export results', '导出结果'), exportsView(demo)); break;
     case 'plan': if (summary) dialog(t('ZIP plan', '分卷计划'), plan(summary, demo)); break;
+    case 'save-plan':
+      if (summary) download('plan', privatePlan(summary, chinese));
+      modal.close();
+      break;
     case 'download': {
       const format = button.dataset.format as Download;
       button.setAttribute('disabled', '');
@@ -273,3 +279,4 @@ window.addEventListener('drop', event => {
   if (!modal.open) addFiles(event.dataTransfer?.files ?? null);
 });
 draw();
+if (location.hash === '#demo') read({ type: 'demo' });

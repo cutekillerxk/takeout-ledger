@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { analyze, resultPage } from '../src/core/analyze.ts';
 import { collect, saveLedger } from '../src/core/ledger.ts';
+import { privatePlan } from '../src/core/plan.ts';
 import { privateCSV, publicReport } from '../src/core/reports.ts';
 import { examples, fixtureZip, type SampleRecord } from '../src/example.ts';
 
@@ -104,4 +105,18 @@ test('large duplicate groups remain bounded in worker page responses', async () 
   assert.equal(row.items.length, 8);
   assert.equal(row.omitted, 192);
   assert.equal(resultPage(result, 'media').pages, 10);
+});
+
+test('private plan preserves series folders, numbering gaps, disk estimates and linked groups', async () => {
+  const result = await inspect(
+    zip('1-001', [['photo.jpg', 'a']]),
+    zip('1-003', [['photo.jpg.json', '{}']]),
+    zip('2-001', [['photo.jpg', 'b']]),
+  );
+  const en = await privatePlan(result.summary, false).text();
+  assert.match(en, /Check these part numbers · 002/);
+  assert.match(en, /S02 · 20261115T005845Z-2\//);
+  assert.match(en, /Pairs · 1/);
+  assert.match(en, /Expanded bytes · 4/);
+  assert.match(await privatePlan(result.summary, true).text(), /按 JSON 文件名关联的分卷/);
 });

@@ -70,3 +70,34 @@ test('rejects unsafe paths and invalid numeric ZIP64 offsets', async () => {
   new DataView(data).setBigUint64(data.byteLength - 34, 1n << 58n, true);
   await assert.rejects(readArchive(new File([data], 'bad.zip')), { code: 'number' });
 });
+
+test('accepts ZIP64 all-ones classic disk fields only with a valid single-disk locator', async () => {
+  const body = await file('zip64').arrayBuffer();
+  const view = new DataView(body);
+  view.setUint32(body.byteLength - 18, 0xffff_ffff, true);
+  view.setUint32(body.byteLength - 14, 0xffff_ffff, true);
+  assert.equal((await readArchive(new File([body], 'good.zip'))).entries.length, 2);
+  view.setUint32(body.byteLength - 26, 2, true);
+  await assert.rejects(readArchive(new File([body], 'spanned.zip')), { code: 'multipleDisks' });
+});
+
+test('a new ZIP exceeding remaining session capacity fails before reading its index', async () => {
+  const original = examples()[0];
+  const reads: number[] = [];
+  const tracked = {
+    name: original.name, size: original.size,
+    slice(start?: number, end?: number) {
+      const result = original.slice(start, end);
+      reads.push(result.size);
+      return result;
+    },
+  };
+  const allowance = { records: 3, centralBytes: 20_000, pathCharacters: 20_000 };
+  await assert.rejects(readArchive(tracked, undefined, undefined, allowance), { code: 'tooManyRecords' });
+  assert.deepEqual(reads, [22]);
+  await assert.rejects(readArchive(tracked, undefined, undefined, { ...allowance, records: 10, centralBytes: 1 }),
+    { code: 'tooMuchIndex' });
+  assert.deepEqual(reads, [22, 22]);
+  await assert.rejects(readArchive(tracked, undefined, undefined, { ...allowance, records: 10, pathCharacters: 1 }),
+    { code: 'tooManyPaths' });
+});

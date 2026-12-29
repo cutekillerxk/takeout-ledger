@@ -64,7 +64,8 @@ const input = async file => ({
 async function save(page, action) {
   await click(page, 'exports');
   const download = page.waitForEvent('download');
-  await page.locator('[data-format=' + action + ']').click();
+  if (action === 'plan') await click(page, 'save-plan');
+  else await page.locator('[data-format=' + action + ']').click();
   const file = await download;
   const buffer = await readFile(await file.path());
   await file.delete();
@@ -128,6 +129,8 @@ async function demoAndExports() {
   assert.match(ledger.buffer.toString(), /takeout-ledger/);
   const csv = await save(page, 'csv');
   assert.equal(csv.buffer.toString().trim().split('\n').length, 8);
+  const staging = await save(page, 'plan');
+  assert.match(staging.buffer.toString(), /S02 · 20261115T005845Z-2\//);
   const totals = await save(page, 'totals');
   assert.equal(JSON.parse(totals.buffer.toString()).totals.conflictingPaths, 1);
   assert.doesNotMatch(totals.buffer.toString(), /20261115|IMG_|heic/);
@@ -162,7 +165,7 @@ async function demoAndExports() {
   await click(page, 'confirmed');
   await page.locator('.hero').waitFor();
   await page.context().close();
-  console.log('✓ Offline file, example, search, four downloads, ZIP integrity, resume, deduplication, failure recovery, gaps');
+  console.log('✓ Offline file, example, search, five downloads, ZIP integrity, resume, deduplication, failure recovery, gaps');
 }
 
 async function livePath() {
@@ -236,6 +239,13 @@ async function largeRun() {
   const tmp = await mkdtemp(resolve('.tmp', 'load-'));
   const paths = [];
   try {
+    const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+    const largeZip = execFileSync(python, ['tests/fixtures/zip64.py'], { maxBuffer: 10 * 1024 * 1024 });
+    await page.setInputFiles('#files', { name: 'archive.zip', mimeType: 'application/zip', buffer: largeZip });
+    await page.locator('.statline', { hasText: '65,536 media files' }).waitFor({ timeout: 20000 });
+    await click(page, 'clear');
+    await click(page, 'confirmed');
+    console.log('✓ Chrome ZIP64 with 65,536 real entries');
     for (const file of sampleBatch(186569)) {
       const path = join(tmp, file.name);
       await writeFile(path, new Uint8Array(await file.arrayBuffer()));
@@ -266,8 +276,10 @@ async function largeRun() {
 async function screenshots() {
   for (const locale of ['en-US', 'zh-CN']) {
     const page = await session(url, 1280, 900, locale);
-    await click(page, 'demo');
+    await page.goto(url + '#demo');
+    await page.reload();
     await page.locator('.record').first().waitFor();
+    await page.locator('.occurrence summary').first().click();
     await page.screenshot({ path: 'docs/report-' + locale.slice(0, 2) + '.png', fullPage: true });
     await page.context().close();
   }
