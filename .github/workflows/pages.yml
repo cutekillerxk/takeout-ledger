@@ -27,9 +27,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - name: Check the built site in Chrome before deployment
+        run: node scripts/browser.mjs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
