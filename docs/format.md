@@ -1,0 +1,80 @@
+# How Takeout Ledger checks an export
+
+[English guide](../README.md) · [中文说明](../README.zh-CN.md) · [Try the example](https://cutekillerxk.github.io/takeout-ledger/#demo)
+
+## Data flow
+
+1. The page sends browser `File` handles to a dedicated Web Worker. The reader looks at the final 22 bytes first. If it needs a ZIP comment search, it inspects a tail window of up to 65,557 bytes. That window can overlap compressed bytes in a small archive. It never decompresses a member.
+2. The reader resolves EOCD and ZIP64 records using [PKWARE APPNOTE sections 4.3.12–16 and 4.5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT). It reads the central directory in 1 MiB windows, rereading a record at the boundary as necessary. ZIP64 values outside JavaScript’s safe integer range fail explicitly.
+3. All central-directory entries contribute to record and expanded-byte totals. The retained rows contain only paths, declared uncompressed sizes and CRC32 values for supported media and potential sidecars. Unrelated ZIP member names stay out of the saved ledger.
+4. A selection is staged as a unit. Cancellation, an invalid trailer, a corrupt record or a conflicting part prevents the whole new selection from committing. A worker crash or browser reload loses the in-memory session.
+5. Search runs in the worker. The page receives a summary and up to 20 rows per request. Each visible collision shows up to eight occurrences. The private CSV contains the full list.
+
+## Series, parts and sidecars
+
+Given `takeout-20261115T005845Z-2-003.zip`, the series key is `20261115T005845Z-2` and the part number is 3. With no series number, the timestamp is the key. A download suffix such as ` (1).zip` keeps the original part identity. Unknown ZIP names each get their own isolated key. A series starts at 001 for gap detection. The tool cannot infer an unselected final part.
+
+A part is considered already indexed if its identity, ZIP size, entry count, central-directory size, total expanded size and sorted retained triples agree. It compares indexes only. Retaining an existing part does not prove that its payload bytes are unchanged.
+
+Within a series, match the exact path including the parent folder. The following examples all use the same folder on both sides.
+
+| Media | Recognized sidecar |
+| --- | --- |
+| `cat.jpg` | `cat.jpg.json` |
+| `cat.jpg` | `cat.jpg.supplemental-metadata.json` |
+| `cat.jpg` | `cat.jpg.supp.json` |
+| `cat(2).jpg` | `cat.jpg.supplemental-metadata(2).json` |
+| `cat(1)(2).jpg` | `cat(1).jpg.supplemental-metadata(2).json` |
+
+The recognizer accepts a prefix of `supplemental-metadata` with at least two characters. It does not attempt a fuzzy match on truncated media stems. If a bucket contains exactly one media entry and one sidecar, the pair is reported. With more candidates, every unresolved occurrence stays visible. A photo in an album and its copy in a year folder count separately.
+
+Recognized photo extensions include `jpg`, `jpeg`, `heic`, `heif`, `avif`, `png`, `gif`, `tif`, `tiff`, `webp` and common raw formats. Video extensions include `mov`, `mp4`, `m4v`, `avi`, `mkv`, `webm` and others. [The complete allow-list lives in model.ts](../src/core/model.ts).
+
+## Interpreting conflicts
+
+The collision pass compares media paths after Unicode NFC normalization and lowercasing. That folded key is used only for warnings. It does not drive sidecar matching or model every filesystem’s behavior.
+
+| Result | Meaning |
+| --- | --- |
+| Size or CRC differs | At least one same-path occurrence has a different declared size or CRC. Keep both versions. |
+| Case or Unicode overlap | Different literal spellings can map to the same path on some filesystems. |
+| Ambiguous sidecars | Multiple candidates in a series prevent a unique match. |
+| Sidecar records differ | Comparable media have different sidecar sizes or CRCs, or one occurrence lacks a match. |
+| Same size and CRC | A repeat is possible. The ZIP index cannot establish byte-for-byte equality. |
+
+The ZIP plan uses connected components of observed cross-part media–sidecar pairs. If A shares a pair with B and B shares one with C, the plan lists A, B and C together. Album associations and other dependencies can still span components. A plan describes working folders and estimates space. It never authorizes removal of an original or guarantees a successful import.
+
+## Private JSONL v1
+
+The ledger consists of UTF-8 JSON arrays, one per line. A tiny example for a stored `x.jpg` containing the three bytes `abc` follows.
+
+```jsonl
+["takeout-ledger",1,1]
+["part","takeout-20261115T005845Z-1-001.zip",111,1,51,3,1]
+["x.jpg",3,891568578]
+["end",1]
+```
+
+| Row | Fields in order |
+| --- | --- |
+| Header | `"takeout-ledger"`, version, number of ZIP parts |
+| Part | `"part"`, filename, ZIP bytes, all directory entries, directory bytes, total expanded bytes, retained row count |
+| Entry | Original path, uncompressed bytes, unsigned CRC32 as a decimal integer |
+| End | `"end"`, count of all retained entries across parts |
+
+Version, field shapes, numeric bounds, counts, paths, duplicate part identities and the closing marker are checked during import. A valid ledger can still contain inaccurate or edited index values. Only reopen ledgers you trust. Keep them private.
+
+## Benchmark
+
+Run on Node.js 24+ with npm and Python 3.9+ after `npm ci`. The browser run uses an installed Chrome and writes temporary synthetic ZIPs inside `.tmp/`.
+
+```sh
+npm run benchmark
+npm run test:browser -- --stress
+```
+
+The default generator creates 14 independent ZIPs, 186,569 media entries, 186,569 JSON records and a circular set of cross-part matches. This reproduces an entry count from [immich-go #1319](https://github.com/simulot/immich-go/issues/1319). The synthetic files total about 75.8 MiB, including about 40 MiB of central directories. Real libraries have larger payloads and different paths, storage and memory pressure.
+
+On one Windows test machine, Chrome 159 showed the report in roughly 0.9–1.4 seconds across two local runs and reopened the saved index in about 0.8 seconds. These are smoke-test observations only. The script prints your own timings and asserts counts without using performance thresholds. Node’s reported maximum RSS includes fixture creation, indexing, analysis, saving and re-import.
+
+The separate [ZIP64 count test](../tests/zip64.test.ts) uses Python’s standard ZIP writer with 65,536 entries. The [high-offset test](../tests/offset64.test.ts) supplies a virtual file with an index beyond 8 GiB. It does not create an 8 GiB backup.
