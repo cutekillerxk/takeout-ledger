@@ -28,6 +28,8 @@ For unrecognized ZIP names, use the full `isolated-…/` folder in the plan. Its
 
 An album and a year folder can each contain an `IMG_0211(1).JPG` with the same byte count. Different CRC32 values suggest different contents. In [immich-go #1473](https://github.com/simulot/immich-go/issues/1473) and [the follow-up test of PR #1474](https://github.com/simulot/immich-go/pull/1474), an importer using the name and size to detect copies skipped distinct JPEGs across folders.
 
+[Reproduce the warning with a red and a blue JPEG](docs/immich-go/README.md). In a local archive test with immich-go v0.32.0, each JPEG survived alone. Together, the command exited 0 but saved only one. Changing the second name and its metadata let both through.
+
 When this pattern appears, **Import risks** lists the ZIPs and paths. A group can appear even with zero path conflicts. Save the private plan or filter the CSV by `import_group`, such as `IM-001`. Keep every original. After import, compare the actual files or their checksums with the originals stored at the destination. A warning alone cannot establish that your importer skipped a file. [See the matching rules and limits](docs/format.md#cross-folder-import-risks).
 
 ## Try a real failure pattern
