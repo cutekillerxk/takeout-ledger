@@ -27,12 +27,23 @@ function message(s: Summary) {
 }
 
 function counters(s: Summary) {
-  return html`<div class="statline">
+  return html`<div class="statline${s.recordsOutsideChecks ? ' partial' : ''}">
     <span><b>${numbers(s.volumes.length)}</b> ${t(s.volumes.length === 1 ? 'ZIP' : 'ZIPs', '个 ZIP')}</span>
     <span><b>${numbers(s.series.length)}</b> ${t('series', '个系列')}</span>
     <span><b>${numbers(s.counts.media)}</b> ${t(s.counts.media === 1 ? 'media file' : 'media files', '份媒体')}</span>
     <span><b>${numbers(s.matched)}</b> ${t(s.matched === 1 ? 'JSON match' : 'JSON matches', '组 JSON 配对')}</span>
   </div>`;
+}
+
+function coverage(s: Summary, restoredSubset: boolean) {
+  const n = s.recordsOutsideChecks;
+  if (!n) return;
+  return html`<p class="caption coverage${restoredSubset ? ' restored' : ''}">${icon('info', 16)}
+    <span>${numbers(n)} ${t(n === 1 ? 'index record is outside these checks. It may be a folder, album description or unsupported file.'
+      : 'index records are outside these checks. They may include folders, album descriptions or unsupported formats.',
+      '条索引记录未纳入检查，可能包括目录、相册说明或不支持的格式。')}
+    ${restoredSubset && t('For older ledgers, rescan the original ZIPs to include .3gpp and shortened JSON names.',
+      '如使用旧清单，请用原始 ZIP 重新检查，以收录 .3gpp 和短后缀 JSON。')}</span></p>`;
 }
 
 function compactPlan(s: Summary) {
@@ -81,9 +92,8 @@ export function dashboard(s: Summary, demo: boolean, skipped: number, section: S
       </div>
     </section>
     ${counters(s)}
+    ${coverage(s, restoredSubset)}
     ${skipped > 0 && html`<p class="notice">${icon('check')} ${t('Already indexed ZIPs skipped', '跳过已收录的 ZIP')} · ${numbers(skipped)}</p>`}
-    ${restoredSubset && html`<p class="notice restored">${icon('info')}
-      ${t('Ledgers store selected names only. If yours predates .s.json and ..json support, start a new scan with the original ZIPs to include those files.', '清单只包含当时收录的名称。若清单来自尚未支持 .s.json 和 ..json 的版本，请用原始 ZIP 重新开始检查，以收录这些文件。')}</p>`}
     ${s.missingParts > 0 && html`<button class="notice attention" data-act="plan">${icon('warn')}
       ${t('Missing part numbers', '卷号缺口')} · ${numbers(s.missingParts)} · ${t('Review ZIP plan', '查看分卷计划')} ${icon('arrow', 15)}</button>`}
     ${s.unknownArchives > 0 && html`<button class="notice attention" data-act="plan">${icon('info')}

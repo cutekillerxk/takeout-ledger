@@ -68,7 +68,7 @@ export function validArchiveName(name: unknown): name is string {
   return validPath(name) && name.length <= limits.archiveNameLength && !name.includes('/') && /\.zip$/i.test(name);
 }
 
-const mediaExtension = /\.(?:avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|tiff?|webp|arw|cr[23]|dng|nef|nrw|orf|pef|raf|raw|rw2|srw|3g[2p]|avi|flv|m[24]ts|m4v|mkv|mov|mp4|mpe?g|mts|vob|webm|wmv)$/i;
+const mediaExtension = /\.(?:avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|tiff?|webp|arw|cr[23]|dng|nef|nrw|orf|pef|raf|raw|rw2|srw|3g[2p]|3gpp|avi|flv|m[24]ts|m4v|mkv|mov|mp4|mpe?g|mts|vob|webm|wmv)$/i;
 
 export function isMedia(path: string): boolean {
   return mediaExtension.test(path);

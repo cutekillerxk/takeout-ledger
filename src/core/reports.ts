@@ -9,6 +9,7 @@ export function publicReport(summary: Summary): Blob {
     seriesOrIsolatedFiles: summary.series.length,
     unknownNames: summary.unknownArchives,
     numberingGaps: summary.missingParts,
+    recordsOutsideChecks: summary.recordsOutsideChecks,
     mediaOccurrences: counts.media,
     recognizedSidecars: summary.recognizedNotes,
     uniqueNameMatches: summary.matched,

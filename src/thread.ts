@@ -40,7 +40,7 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
     const { signal } = current;
     const nextDemo = request.type === 'remove' ? demo : request.demo;
     const next = request.type === 'remove'
-      ? { parts: parts.filter((_, index) => index !== request.index), skipped: 0, restoredSubset: false }
+      ? await collect(parts.filter((_, index) => index !== request.index), [], signal)
       : await collect(demo || nextDemo ? [] : parts, openFiles(request.selection),
         signal, (name, index, count, fraction) => {
           filename = name;

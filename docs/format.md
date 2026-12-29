@@ -40,7 +40,13 @@ Within a series, match the exact path including the parent folder. The following
 
 The recognizer removes at most one `supplemental-metadata` suffix or prefix, even when only the separator dot remains. [Immich discussion #12292](https://github.com/immich-app/immich/discussions/12292) reports `.s.json`, `..json` and numbered truncations such as `.suppl(2).json`. The `.s(2).json` test combines those rules. The remaining media stem and extension must match exactly. If a bucket contains exactly one media entry and one sidecar, the pair is reported. With more candidates, every unresolved occurrence stays visible. A photo in an album and its copy in a year folder count separately.
 
-Recognized photo extensions include `jpg`, `jpeg`, `heic`, `heif`, `avif`, `png`, `gif`, `tif`, `tiff`, `webp` and common raw formats. Video extensions include `mov`, `mp4`, `m4v`, `avi`, `mkv`, `webm` and others. [The complete allow-list lives in model.ts](../src/core/model.ts).
+Recognized photo extensions include `jpg`, `jpeg`, `heic`, `heif`, `avif`, `png`, `gif`, `tif`, `tiff`, `webp` and common raw formats. Video extensions include `mov`, `mp4`, `m4v`, `avi`, `mkv`, `webm`, `3gp`, `3gpp` and `3g2`. [The complete allow-list lives in model.ts](../src/core/model.ts).
+
+## Index coverage
+
+For each selected ZIP, subtract the number of retained media and sidecar records from its central-directory record count. Sum the differences once per part. The report shows a single note when this total is positive. The private plan includes the same count, and the counts-only JSON exposes `recordsOutsideChecks`. Directories, album descriptions and unsupported file types can all contribute. Unpaired media and recognized JSON still count as checked. The calculation stores no additional names and cannot measure how many files an importer skipped.
+
+[Immich lists both `.3gp` and `.3gpp`](https://docs.immich.app/features/supported-formats/), while an [immich-go user reported a skipped Signal video](https://github.com/simulot/immich-go/issues/1388). Takeout Ledger recognizes those extensions case-insensitively and keeps exact paths for pairing. For instance, `signal.3GPP.json` can pair with `signal.3GPP` across two parts of a series. The [coverage regression](../tests/coverage.test.ts) can be run with `node --test tests/coverage.test.ts`. File contents and codec compatibility remain unverified.
 
 ## Interpreting conflicts
 
@@ -100,7 +106,7 @@ The ledger consists of UTF-8 JSON arrays, one per line. A tiny example for a sto
 
 Version, field shapes, numeric bounds, counts, paths, duplicate part identities and the closing marker are checked during import. A valid ledger can still contain inaccurate or edited index values. Only reopen ledgers you trust. Keep them private.
 
-The v1 format has no writer version. A part with fewer retained rows than directory records can contain ordinary folders or unrelated files, or the original app may have skipped short sidecar suffixes. The app shows rescan advice when it restores such a part. Missing names cannot be reconstructed from counts. To include newly supported suffixes, start an empty session with the original ZIPs and save a fresh ledger. A changed index for an existing part stops the selection. Open new ledgers in a current build because earlier builds may reject newly recognized filenames.
+The v1 format has no writer version. A part with fewer retained rows than directory records may have ordinary exclusions or may come from a build that skipped `.3gpp` videos, their sidecars or short JSON suffixes. The report keeps the rescan advice visible while such a restored part remains selected. Missing names cannot be reconstructed from counts. To include newly recognized entries, start an empty session with the original ZIPs and save a fresh ledger. A changed index for an existing part stops the selection, even for a download alias ending in ` (1).zip`. Open new ledgers in a current build because earlier builds may reject newly recognized filenames.
 
 ## Benchmark
 

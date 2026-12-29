@@ -110,7 +110,7 @@ export function help() {
     <p>${t('The Import risks tab appears when files in different folders have the same filename and size but different CRC32 values. Some importers can mistake them for copies. Save the private plan, keep every original and verify each one by content after import.',
       '不同目录有同名、同大小但 CRC32 不同的媒体时，会出现「导入去重风险」页签。部分导入工具可能误判为重复文件。请保存私人计划，保留所有原件，导入后按内容逐一核对。')}</p>
     <h3>${t('Using an older ledger', '使用旧清单')}</h3>
-    <p>${t('Existing ledgers reopen with their saved paths. Versions that skipped .s.json or ..json cannot recover those names from a ledger alone. Start a new scan from the original ZIPs and save a new ledger to include them.', '旧清单仍可打开，但无法恢复当时未收录的 .s.json 或 ..json 等路径。若需要检查这些文件，请用原始 ZIP 重新开始检查并保存新清单。')}</p>
+    <p>${t('Earlier ledgers may omit .3gpp videos or JSON names ending in .s.json or ..json. Start a new scan from the original ZIPs and save a fresh ledger to include them.', '旧清单可能没有收录 .3gpp 视频和 .s.json、..json 等短后缀文件。请用原始 ZIP 重新开始检查并保存新清单，以补齐这些记录。')}</p>
     <h3>${t('Privacy and limits', '隐私与限制')}</h3>
     <p>${t('Files are processed in browser memory. Closing or reloading this tab clears the session. Saved ledgers and CSVs contain filenames. Keep them private. The counts-only export omits names, dates and CRCs.', '文件在浏览器内存中处理。关闭或刷新标签页会清空会话。清单和 CSV 含有文件名，请妥善保管。汇总报告不含名称、日期和 CRC。')}</p>
     <p>${t('A session supports up to 512 ZIPs, 500,000 directory entries, 128 MiB of indexes and 64 Mi characters of stored paths. A ledger can be up to 192 MiB. Available memory can lower these limits.', '单次最多支持 512 个 ZIP、50 万条目录记录、128 MiB 索引和约 6,710 万个路径字符。单份清单不超过 192 MiB。实际容量受设备内存限制。')}</p>

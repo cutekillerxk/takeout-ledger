@@ -18,7 +18,7 @@
 
 **请保留原件。** 目录检查无法证明整个云端相册已导出、所有媒体完好或导入成功。请对照 Takeout 下载列表检查各系列的最后一卷，另外核实一份独立备份。
 
-**继续使用旧清单时请留意。** 第 1 版格式的清单仍可打开。早期工具可能跳过了 `.jpg.s.json` 或 `.jpg..json` 这样的[短后缀文件](https://github.com/immich-app/immich/discussions/12292)。要补齐这些记录，请用原始 ZIP 重新开始检查，另存一份新清单。直接向旧清单中追加同一卷时，新识别的条目会引起索引冲突，本次添加会中止。
+**继续使用旧清单时请留意。** 第 1 版格式的清单仍可打开。早期版本可能未收录 `.3gpp` 视频及其配套 JSON，或 `.jpg.s.json`、`.jpg..json` 这样的[短后缀文件](https://github.com/immich-app/immich/discussions/12292)。请用原始 ZIP 重新开始检查，另存一份新清单。直接向旧清单中追加同一卷时，新识别的条目可能引起索引冲突，本次添加会中止。
 
 无法识别 ZIP 名称时，请使用计划中完整的 `isolated-…/` 目录名。加入其他卷后它仍保持不变。`S01` 等显示序号可能变化。若要复用旧计划里的 `isolated-S01/` 目录，请先对照原 ZIP 文件名确认归属。
 
@@ -60,6 +60,8 @@
 
 ## 适用范围
 
+- 若有索引记录未纳入检查，统计栏下方会显示合计条数。目录、相册说明和不支持的格式都可能计入其中，不能据此判断漏导了多少份媒体。[查看统计口径](docs/format.md#index-coverage)
+- 支持 `.3gp` 和 `.3gpp` 视频及其配套 JSON。[Immich 的格式表](https://docs.immich.app/features/supported-formats/)列出了这两种扩展名。[Signal 视频被跳过的反馈](https://github.com/simulot/immich-go/issues/1388)也提醒我们，迁移前仍需核对导入工具本身的支持范围。
 - 支持文件名采用 UTF-8 的独立 ZIP 和 ZIP64 文件。不支持加密 ZIP、一个 ZIP 拆成多个磁盘文件的格式、`.tgz` 和已解压目录。
 - 支持 `takeout-YYYYMMDDThhmmssZ-1-001.zip` 和 `takeout-YYYYMMDDThhmmssZ-001.zip`。无法识别文件名时单独检查，避免串配。卷号检查只覆盖已知最大卷号之前的缺口。
 - 读取 ZIP 末尾记录和中央目录，不解压媒体，不解析 JSON 内容，不修改 EXIF，不删除文件，也不连接相册服务。CRC 来自 ZIP 索引，不能凭大小和 CRC 相同断定可以删除副本。

@@ -36,6 +36,7 @@ export interface Summary {
   series: Series[];
   clusters: Cluster[];
   records: number;
+  recordsOutsideChecks: number;
   bytes: number;
   expanded: number;
   indexBytes: number;
@@ -144,7 +145,7 @@ function scaffold(parts: Part[]): Summary {
   const series: Series[] = [], volumes: Volume[] = [];
   const ids = new Map<string, number>();
   const assigned = new Set<string>();
-  let records = 0, bytes = 0, expanded = 0, indexBytes = 0, unknownArchives = 0, missingParts = 0;
+  let records = 0, recordsOutsideChecks = 0, bytes = 0, expanded = 0, indexBytes = 0, unknownArchives = 0, missingParts = 0;
   const ordinals: number[] = [];
   for (const part of parts) {
     const { series: identity, recognized, ordinal, token } = origin(part.name);
@@ -164,6 +165,8 @@ function scaffold(parts: Part[]): Summary {
     ordinals.push(ordinal ?? 0);
     volumes.push({ name: part.name, token, series: id, bytes: part.bytes, expanded: part.expanded, media: 0, sidecars: 0 });
     records += part.records;
+    // This includes ordinary directory records. No omitted name is needed.
+    recordsOutsideChecks += part.records - part.entries.length;
     indexBytes += part.indexBytes;
     bytes += part.bytes;
     expanded += part.expanded;
@@ -182,7 +185,7 @@ function scaffold(parts: Part[]): Summary {
     }
   }
   return {
-    volumes, series, clusters: [], records, indexBytes, bytes, expanded, missingParts, unknownArchives,
+    volumes, series, clusters: [], records, recordsOutsideChecks, indexBytes, bytes, expanded, missingParts, unknownArchives,
     recognizedNotes: 0, matched: 0, unpairedMedia: 0, unpairedNotes: 0, ambiguous: 0,
     counts: { conflicts: 0, imports: 0, repeats: 0, split: 0, loose: 0, media: 0 },
   };

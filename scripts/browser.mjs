@@ -273,6 +273,60 @@ async function sidecarRegression() {
   console.log('✓ Orphan and folded JSON paths, stable folders after resume, v1 rescan advice');
 }
 
+async function coverageRegression() {
+  const page = await session(fileUrl, 320, 920);
+  const archive = (id, entries) => fixtureZip('takeout-20261228T120000Z-' + id + '.zip', entries);
+  const first = archive('1-001', [
+    ['still.jpg', 'J'], ['still.jpg.json', '{}'], ['signal.3gpp', 'A'], ['signal.3gpp.json', '{"date":1}'],
+  ]);
+  const second = archive('2-001', [['signal.3gpp', 'B'], ['signal.3gpp.json', '{"date":2}']]);
+  const other = archive('1-002', [['private-folder/', ''], ['description.json', '{}'], ['unsupported.zzz', 'a']]);
+  const select = async files => {
+    await page.setInputFiles('#files', await Promise.all(files.map(input)));
+    await page.locator('.dashboard').waitFor();
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  };
+  await select([first, second]);
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  assert.match(await text(page, '.statline'), /3 media files\s+3 JSON matches/);
+  assert.equal(await text(page, '.record h3'), 'signal.3gpp');
+  assert.equal(await page.locator('.coverage').count(), 0);
+  await select([other]);
+  assert.equal(await page.locator('.coverage').count(), 1);
+  assert.match(await text(page, '.coverage'), /3 index records.*folders.*album.*unsupported/);
+  assert.equal(await page.locator('.restored').count(), 0);
+  await layout(page);
+  await checkA11y(page);
+  const summary = JSON.parse((await save(page, 'totals')).buffer.toString()).totals;
+  assert.equal(summary.recordsOutsideChecks, 3);
+  assert.equal(summary.conflictingPaths, 1);
+  const ledger = (await save(page, 'ledger')).buffer.toString();
+  assert.doesNotMatch(ledger, /private-folder|description\.json|unsupported\.zzz/);
+  await click(page, 'language');
+  assert.match(await text(page, '.coverage'), /3 条索引记录未纳入检查/);
+  await layout(page);
+  await page.reload();
+
+  // An older reader kept the JPEG and its JSON but omitted both 3GPP rows.
+  const { parts: [part] } = await collect([], [first]);
+  const legacy = saveLedger([{ ...part, entries: part.entries.filter(x => x[0].startsWith('still')) }]);
+  await select([new File([legacy], 'old.jsonl')]);
+  assert.match(await text(page, '.coverage.restored'), /2 index records.*original ZIPs.*\.3gpp/);
+  await select([other]);
+  assert.equal(await page.locator('.coverage').count(), 1);
+  assert.match(await text(page, '.coverage.restored'), /5 index records.*original ZIPs/);
+  await click(page, 'language');
+  assert.match(await text(page, '.coverage.restored'), /5 条索引记录.*旧清单.*原始 ZIP/);
+  await layout(page);
+  await click(page, 'plan');
+  await page.locator('[data-act=remove][data-index="0"]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.restored').count(), 0);
+  assert.match(await text(page, '.coverage'), /3 条索引记录未纳入检查/);
+  await page.context().close();
+  console.log('✓ 3GPP conflicts, excluded record count, old ledger advice after adding and removing ZIPs');
+}
+
 async function importRiskRegression() {
   const page = await session(fileUrl, 320, 900);
   const archive = (n, rows) => fixtureZip('takeout-20261225T010101Z-' + n + '.zip', rows);
@@ -433,6 +487,7 @@ try {
   await demoAndExports();
   await livePath();
   await sidecarRegression();
+  await coverageRegression();
   await importRiskRegression();
   await importExampleExport();
   await responsive();

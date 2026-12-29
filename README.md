@@ -18,7 +18,7 @@ Two photos can share a path like `Photos from 2025/IMG_0001(1).jpg` in different
 
 **Keep your originals.** This check cannot prove that a cloud library was exported in full, every media file is intact, or an import succeeded. Compare the final ZIP number of each series with the Takeout download list and verify another backup independently.
 
-**Resuming an older check?** Version 1 ledgers still open. Earlier builds skipped [shortened JSON suffixes](https://github.com/immich-app/immich/discussions/12292) such as `.jpg.s.json` and `.jpg..json`. To include them, start a fresh scan with the original ZIPs and save a new ledger. Adding a newly recognized file to an existing part changes its index and stops the selection.
+**Resuming an older check?** Version 1 ledgers still open. Earlier builds may have omitted `.3gpp` videos, their JSON files or [shortened JSON suffixes](https://github.com/immich-app/immich/discussions/12292) such as `.jpg.s.json` and `.jpg..json`. Start a fresh scan with the original ZIPs and save a new ledger to include them. Adding the same ZIP to the old ledger can stop the selection because the recognized index has changed.
 
 For unrecognized ZIP names, use the full `isolated-…/` folder in the plan. Its name stays stable when you add other parts. Display numbers like `S01` can change. Before reusing any older `isolated-S01/` folder, check which original ZIP it belongs to.
 
@@ -60,6 +60,8 @@ Choose a Photos-only export because supported media and sidecar names are indexe
 
 ## Limits
 
+- When some ZIP records fall outside the checks, a note under the totals shows how many. Folders, album descriptions and unsupported formats can all contribute. The count cannot tell you how many media files an importer missed. [How coverage is counted](docs/format.md#index-coverage)
+- Both `.3gp` and `.3gpp` videos and their matching sidecars are recognized. [Immich lists both extensions](https://docs.immich.app/features/supported-formats/). A [reported Signal video omission](https://github.com/simulot/immich-go/issues/1388) illustrates why an import tool’s own support matters too.
 - Supports independent ZIP and ZIP64 files with UTF-8 filenames. Encrypted archives, multi-disk ZIPs, `.tgz` files and extracted folders are outside this release.
 - Recognizes `takeout-YYYYMMDDThhmmssZ-1-001.zip` and `takeout-YYYYMMDDThhmmssZ-001.zip`. Unknown names are isolated. No ZIP listing can reveal an omitted final part without an external part count.
 - Reads the archive trailer and central directory. It never inflates media, parses JSON payloads, edits EXIF, deletes files or connects to a photo service. CRCs come from the directory. Matching size and CRC are only evidence of a possible repeat.

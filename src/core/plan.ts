@@ -53,6 +53,9 @@ export function privatePlan(s: Summary, chinese: boolean, imports: Analysis['imp
     t('Import risk groups', '导入去重风险组数') + ' · ' + s.counts.imports,
     t('Missing part numbers', '卷号缺口') + ' · ' + s.missingParts,
   ];
+  if (s.recordsOutsideChecks) lines.push(
+    t('Index records outside checks', '未纳入检查的索引记录') + ' · ' + s.recordsOutsideChecks
+      + t(' (may include folders, album descriptions or unsupported formats)', '（可能包括目录、相册说明或不支持的格式）'));
   if (s.counts.imports) lines.push('',
     t('Files in different folders share a name and size but have different CRC32 values. Some importers may skip a file.',
       '不同目录中存在同名、同大小但 CRC32 不同的文件。某些工具导入时可能误跳过文件。'),
