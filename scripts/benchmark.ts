@@ -4,27 +4,12 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { analyze, resultPage } from '../src/core/analyze.ts';
 import { collect, saveLedger } from '../src/core/ledger.ts';
-import { limits, MiB } from '../src/core/model.ts';
-import { fixtureZip, type SampleRecord } from '../src/example.ts';
+import { MiB } from '../src/core/model.ts';
+import { sampleBatch } from './sample-batch.ts';
 
 const total = Number(process.argv[2] ?? 186_569);
-const volumeCount = 14;
-assert(Number.isInteger(total) && total >= volumeCount && total * 2 <= limits.records);
 const start = performance.now();
-const files = [];
-for (let v = 0; v < volumeCount; v++) {
-  const rows: SampleRecord[] = [];
-  for (let i = v; i < total; i += volumeCount) {
-    const stem = 'Takeout/Google Photos/Photos from 2025/IMG_' + String(i).padStart(6, '0') + '.jpg';
-    rows.push([stem, 'sample']);
-  }
-  for (let i = (v + 1) % volumeCount; i < total; i += volumeCount) {
-    const stem = 'Takeout/Google Photos/Photos from 2025/IMG_' + String(i).padStart(6, '0') + '.jpg';
-    rows.push([stem + '.supplemental-metadata.json', '{}']);
-  }
-  const name = 'takeout-20261115T005845Z-1-' + String(v + 1).padStart(3, '0') + '.zip';
-  files.push(fixtureZip(name, rows));
-}
+const files = sampleBatch(total);
 
 const prepared = performance.now();
 const { parts } = await collect([], files);
@@ -42,7 +27,7 @@ const queried = performance.now();
 const ledger = saveLedger(parts);
 const saved = performance.now();
 const duplicate = await collect(parts, [new File([ledger], 'resume.jsonl')]);
-assert.equal(duplicate.skipped, volumeCount);
+assert.equal(duplicate.skipped, files.length);
 const restored = performance.now();
 console.log(JSON.stringify({
   platform: process.platform,

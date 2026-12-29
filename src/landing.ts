@@ -19,6 +19,7 @@ export function footer() {
     <div>${icon('lock', 16)} ${t('Your files stay in this tab.', '文件只在当前标签页内处理。')}</div>
     <nav>${location.protocol !== 'file:' ? html`<a href="./index.html" download="takeout-ledger.html">
       ${icon('down', 16)} ${t('Save offline app', '下载离线版')}</a>` : html`<span>${icon('screen', 16)} ${t('Offline copy', '离线版')}</span>`}
+      <a class="mobile-repo" href="${repo}" rel="noopener noreferrer" target="_blank">GitHub ${icon('up', 14)}</a>
       <a href="${repo}/issues" rel="noopener noreferrer" target="_blank">${t('Report an issue', '反馈问题')} ${icon('up', 14)}</a>
     </nav>
   </div>`;
@@ -71,14 +72,14 @@ export function landing() {
       <div class="intro">
         <p class="overline"><i></i>Google Photos Takeout</p>
         <h1>${t('Catch conflicts', '合并相册之前，')}<br><em>${t('before you merge.', '先检查文件冲突。')}</em></h1>
-        <p class="lead">${t('Two Takeout ZIPs can hold different photos at the same path. Check for overwrites and find matching JSON files without extracting your backup.', '不同的 Takeout 压缩包里，相同路径可能对应不同照片。无需解压，即可检查覆盖风险、查找配套 JSON 文件。')}</p>
+        <p class="lead">${t('Two Takeout ZIPs can hold different photos at the same path. Check for overwrites and find matching JSON files without extracting your backup.', '两个 Takeout 压缩包里，同一路径可能对应不同照片。无需解压，就能检查覆盖风险、查找配套 JSON 文件。')}</p>
         <div class="actions">
           <button class="btn primary" data-act="choose">${icon('folder', 20)} ${t('Choose files', '选择文件')}</button>
           <button class="btn secondary" data-act="demo">${t('Try an example', '试用示例')} ${icon('arrow')}</button>
         </div>
         <p class="subtle">${icon('lock', 15)} ${t('Processed locally. No uploads or sign-in.', '本地处理，无需上传或登录。')}</p>
       </div>
-      <button class="drop" data-act="choose" aria-label="${t('Choose Takeout ZIPs or a saved ledger', '选择 Takeout ZIP 或已保存的清单')}">
+      <button class="drop" data-act="choose">
         ${prints()}
         <strong>${t('Drop your ZIPs here', '拖入 ZIP 文件')}</strong>
         <span>${t('Takeout ZIPs, ZIP64 or a saved .jsonl ledger', '支持 Takeout ZIP、ZIP64 和 .jsonl 清单')}</span>
@@ -87,9 +88,9 @@ export function landing() {
     <section class="guides" aria-label="${t('What you can check', '可检查的内容')}">
       <article>${icon('layers', 23)}<div><h2>${t('Spot conflicting files', '识别同名冲突')}</h2>
         <p>${t('Compare paths, sizes and CRCs across export series before combining folders.', '跨系列核对路径、大小和 CRC，提前发现可能被覆盖的文件。')}</p></div></article>
-      <article>${icon('split', 23)}<div><h2>${t('Reconnect split pairs', '找到跨卷配对')}</h2>
-        <p>${t('See which ZIP holds a photo and which holds its JSON metadata.', '查明照片与配套 JSON 元数据分别在哪个压缩包中。')}</p></div></article>
-      <article>${icon('save', 22)}<div><h2>${t('Resume in batches', '分批接着检查')}</h2>
+      <article>${icon('split', 23)}<div><h2>${t('Locate split pairs', '定位跨卷文件')}</h2>
+        <p>${t('See which ZIP holds a photo and which holds its JSON metadata.', '查明照片和配套 JSON 分别在哪一卷。')}</p></div></article>
+      <article>${icon('save', 22)}<div><h2>${t('Resume in batches', '分批核对')}</h2>
         <p>${t('Save a private index and add more ZIPs later, even on another device.', '保存私人索引，之后可在其他设备导入清单，继续添加分卷。')}</p></div></article>
     </section>
   </div>`;
@@ -107,7 +108,7 @@ export function help() {
     <p>${t('A report cannot confirm cloud coverage, data integrity or import success. Verify the original files independently and keep another backup.', '报告无法确认云端内容齐全、文件完好或导入成功。请独立核实原件并保留另一份备份。')}</p>
     <h3>${t('Privacy and limits', '隐私与限制')}</h3>
     <p>${t('Files are processed in browser memory. Closing or reloading this tab clears the session. Saved ledgers and CSVs contain filenames. Keep them private. The counts-only export omits names, dates and CRCs.', '文件在浏览器内存中处理。关闭或刷新标签页会清空会话。清单和 CSV 含有文件名，请妥善保管。汇总报告不含名称、日期和 CRC。')}</p>
-    <p>${t('Per session: 512 ZIPs, 500,000 directory entries, 128 MiB of indexes, 64 Mi characters of stored paths. One ledger may be up to 192 MiB. Available memory can lower these limits.', '单次最多支持 512 个 ZIP、50 万条目录记录、128 MiB 索引和 64 Mi 字符的路径。单份清单不超过 192 MiB。实际容量受设备内存限制。')}</p>
+    <p>${t('A session supports up to 512 ZIPs, 500,000 directory entries, 128 MiB of indexes and 64 Mi characters of stored paths. A ledger can be up to 192 MiB. Available memory can lower these limits.', '单次最多支持 512 个 ZIP、50 万条目录记录、128 MiB 索引和约 6,710 万个路径字符。单份清单不超过 192 MiB。实际容量受设备内存限制。')}</p>
     <a href="${repo}#limits" target="_blank" rel="noreferrer">${t('Supported formats and limits', '支持格式与限制')} ${icon('up', 15)}</a>
   </div>`;
 }

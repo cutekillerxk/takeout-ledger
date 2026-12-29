@@ -1,0 +1,291 @@
+// Exercise the *built* HTML from file:// and a Pages-like URL. No remote hosts.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { performance } from 'node:perf_hooks';
+import { chromium } from 'playwright-core';
+import axe from 'axe-core';
+import { examples, fixtureZip } from '../src/example.ts';
+import { sampleBatch } from './sample-batch.ts';
+
+const stress = process.argv.includes('--stress');
+const capture = process.argv.includes('--screenshots');
+const html = await readFile('dist/index.html');
+const server = createServer((req, res) => {
+  if (['/takeout-ledger/', '/takeout-ledger/index.html'].includes(req.url)) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+  } else res.writeHead(404).end();
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const url = 'http://127.0.0.1:' + server.address().port + '/takeout-ledger/';
+const fileUrl = pathToFileURL('dist/index.html').href;
+const browserOptions = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' };
+const errors = [], calls = [];
+await mkdir('.tmp', { recursive: true });
+if (capture) await mkdir('docs', { recursive: true });
+let browser;
+
+async function session(href, width, height, locale = 'en-US') {
+  const context = await browser.newContext({ locale, viewport: { width, height }, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7500);
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(msg.text().slice(0, 400));
+  });
+  context.on('request', req => {
+    const target = req.url();
+    if (!target.startsWith('blob:') && !target.startsWith('data:')) calls.push(target);
+  });
+  await context.route('**/*', route => {
+    const target = route.request().url();
+    if (target === href || target === url + 'index.html' || target.startsWith('blob:')) return route.continue();
+    errors.push('Unexpected request: ' + target);
+    return route.abort();
+  });
+  await page.goto(href);
+  await page.locator('.hero').waitFor();
+  if (href === fileUrl) await context.setOffline(true);
+  return page;
+}
+
+const click = (page, action) => page.locator('[data-act="' + action + '"]:visible').first().click();
+const tab = (page, type) => page.locator('[data-section="' + type + '"]').click();
+const text = (page, selector) => page.locator(selector).first().innerText();
+const input = async file => ({
+  name: file.name, mimeType: file.type || 'application/zip', buffer: Buffer.from(await file.arrayBuffer()),
+});
+
+async function save(page, action) {
+  await click(page, 'exports');
+  const download = page.waitForEvent('download');
+  await page.locator('[data-format=' + action + ']').click();
+  const file = await download;
+  const buffer = await readFile(await file.path());
+  await file.delete();
+  return { name: file.suggestedFilename(), buffer };
+}
+
+async function checkA11y(page) {
+  // Loaded by the test harness only, never by the application.
+  if (!await page.evaluate(() => Boolean(window.axe))) await page.evaluate(axe.source);
+  const issues = await page.evaluate(async () => {
+    const { violations } = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+    });
+    return violations.map(v => ({
+      id: v.id, nodes: v.nodes.slice(0, 3).map(n => ({ target: n.target, error: n.failureSummary })),
+    }));
+  });
+  assert.deepEqual(issues, [], 'Automated accessibility check: ' + JSON.stringify(issues));
+}
+
+async function layout(page) {
+  const failures = await page.evaluate(() => {
+    const checks = [document.documentElement, ...document.querySelectorAll('.tabs, .record, .drop, .hero, dialog[open]')];
+    return checks.filter(el => el.scrollWidth > el.clientWidth + 1)
+      .map(el => [el.className || el.nodeName, el.scrollWidth, el.clientWidth]);
+  });
+  assert.deepEqual(failures, []);
+}
+
+async function demoAndExports() {
+  const page = await session(fileUrl, 1320, 900);
+  await checkA11y(page);
+  await click(page, 'demo');
+  await page.locator('.record').first().waitFor();
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  assert.equal(await page.locator('.occurrence').count(), 2);
+  await checkA11y(page);
+  for (const [i, identifier] of ['-1-001.zip', '-2-001.zip'].entries()) {
+    await page.locator('.occurrence summary').nth(i).click();
+    const exact = await page.locator('.inspect').nth(i).innerText();
+    assert.equal(exact.split(identifier).length, 3);
+  }
+  await tab(page, 'split');
+  await page.locator('.record-head h3', { hasText: 'IMG_0002.jpg' }).waitFor();
+  assert.match(await text(page, '.note-status'), /S01 · 003/);
+  await tab(page, 'loose');
+  await page.locator('.record-head h3', { hasText: 'Blue hour.mp4' }).waitFor();
+  await tab(page, 'repeats');
+  await page.locator('.record-head h3', { hasText: 'Dunes.heic' }).waitFor();
+  await tab(page, 'media');
+  await page.locator('.record').nth(6).waitFor();
+  await page.fill('#search', 'missing-sample');
+  await page.locator('.empty').waitFor();
+  await click(page, 'reset-search');
+  await page.locator('.record').nth(6).waitFor();
+  await click(page, 'plan');
+  assert.equal(await page.locator('.zip-list').count(), 4);
+  assert.match(await text(page, '.cluster'), /S01 · 002 \/ S01 · 003/);
+  await page.keyboard.press('Escape');
+  const ledger = await save(page, 'ledger');
+  assert.match(ledger.buffer.toString(), /takeout-ledger/);
+  const csv = await save(page, 'csv');
+  assert.equal(csv.buffer.toString().trim().split('\n').length, 8);
+  const totals = await save(page, 'totals');
+  assert.equal(JSON.parse(totals.buffer.toString()).totals.conflictingPaths, 1);
+  assert.doesNotMatch(totals.buffer.toString(), /20261115|IMG_|heic/);
+  const pack = await save(page, 'samples');
+  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  execFileSync(python, ['-c', [
+    'from io import BytesIO', 'from sys import stdin', 'from zipfile import ZipFile',
+    'with ZipFile(BytesIO(stdin.buffer.read())) as z:',
+    '    assert len(z.namelist()) == 4 and z.testzip() is None',
+    '    for name in z.namelist():',
+    '        with ZipFile(BytesIO(z.read(name))) as nested:',
+    '            assert nested.testzip() is None',
+  ].join('\n')], { input: pack.buffer });
+
+  await click(page, 'clear');
+  await page.setInputFiles('#files', { ...ledger, mimeType: 'application/x-ndjson' });
+  await page.locator('.record').first().waitFor();
+  const originals = await Promise.all(examples().map(input));
+  await page.setInputFiles('#files', originals);
+  await page.locator('.notice').first().waitFor();
+  assert.match(await text(page, '.notice'), /skipped · 4/);
+  await page.setInputFiles('#files', { name: 'partial.zip', mimeType: 'application/zip', buffer: Buffer.from('bad zip') });
+  await page.locator('dialog[open] .guide').waitFor();
+  assert.match(await text(page, 'dialog[open]'), /incomplete or unsupported/);
+  await click(page, 'close');
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  await click(page, 'plan');
+  await page.locator('[data-act=remove]').nth(1).click();
+  await page.locator('button.notice.attention').waitFor();
+  assert.match(await text(page, 'button.notice.attention'), /Missing part numbers · 1/);
+  await click(page, 'clear');
+  await click(page, 'confirmed');
+  await page.locator('.hero').waitFor();
+  await page.context().close();
+  console.log('✓ Offline file, example, search, four downloads, ZIP integrity, resume, deduplication, failure recovery, gaps');
+}
+
+async function livePath() {
+  const page = await session(url, 1320, 900);
+  const download = page.waitForEvent('download');
+  await page.locator('a[download]').click();
+  const offline = await download;
+  assert.deepEqual(await readFile(await offline.path()), html);
+  await offline.delete();
+  const untrusted = fixtureZip('photos.zip', [
+    ['<img src=x onerror=alert(1)>.jpg', 'sample'],
+    ['=SUM(1+2).jpg', 'sample'],
+    ...Array.from({ length: 23 }, (_, i) => ['folder/photo' + i + '.jpg', 'sample']),
+  ]);
+  const sample = await input(untrusted);
+  await page.evaluate(data => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'photos.zip', { type: 'application/zip' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, cancelable: true }));
+  }, [...sample.buffer]);
+  await page.locator('.record-head h3', { hasText: '<img' }).waitFor();
+  assert.equal(await page.locator('.record img').count(), 0);
+  assert.equal(await page.locator('.record').count(), 20);
+  await click(page, 'next');
+  await page.locator('.pagination span', { hasText: '2 / 2' }).waitFor();
+  assert.equal(await page.locator('.record').count(), 5);
+  await click(page, 'prev');
+  await page.locator('.pagination span', { hasText: '1 / 2' }).waitFor();
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const cancel = document.querySelector('[data-act=cancel]');
+      if (cancel) {
+        observer.disconnect();
+        cancel.click();
+      }
+    });
+    observer.observe(document.querySelector('dialog'), { childList: true });
+  });
+  const pending = fixtureZip('cancel.zip', Array.from({ length: 24_000 }, (_, i) => [i + '.jpg', 'test']));
+  await page.setInputFiles('#files', await input(pending));
+  await page.locator('#announce', { hasText: 'Scan cancelled.' }).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.record').count(), 20);
+  await page.context().close();
+  console.log('✓ Pages subpath, offline download, drag-and-drop, escaped filenames, pagination, cancellation');
+}
+
+async function responsive() {
+  for (const [lang, width] of [['en-US', 320], ['zh-CN', 390], ['en-US', 768], ['zh-CN', 1280]]) {
+    const page = await session(url, width, 844, lang);
+    await layout(page);
+    if (lang === 'zh-CN') assert.match(await text(page, 'h1'), /文件冲突/);
+    await click(page, 'help');
+    await layout(page);
+    await page.keyboard.press('Escape');
+    await click(page, 'demo');
+    await page.locator('.record').first().waitFor();
+    await layout(page);
+    if (width === 390) await checkA11y(page);
+    await click(page, 'language');
+    await layout(page);
+    assert.equal(await page.locator('html').getAttribute('lang'), lang === 'zh-CN' ? 'en' : 'zh-CN');
+    await click(page, 'plan');
+    await layout(page);
+    await page.context().close();
+  }
+  console.log('✓ English and Chinese, 320/390/768/1280 px layouts, automated WCAG A/AA checks');
+}
+
+async function largeRun() {
+  const page = await session(fileUrl, 1280, 900);
+  const tmp = await mkdtemp(resolve('.tmp', 'load-'));
+  const paths = [];
+  try {
+    for (const file of sampleBatch(186569)) {
+      const path = join(tmp, file.name);
+      await writeFile(path, new Uint8Array(await file.arrayBuffer()));
+      paths.push(path);
+    }
+    const start = performance.now();
+    await page.setInputFiles('#files', paths);
+    await page.locator('.statline', { hasText: '186,569 media files' }).waitFor({ timeout: 60000 });
+    const scan = Math.round(performance.now() - start);
+    assert.match(await text(page, '.statline'), /186,569 JSON matches/);
+    await layout(page);
+    const saved = await save(page, 'ledger');
+    const snapshotPath = join(tmp, 'resume.jsonl');
+    await writeFile(snapshotPath, saved.buffer);
+    paths.push(snapshotPath);
+    const resumed = performance.now();
+    await page.setInputFiles('#files', snapshotPath);
+    await page.locator('.notice', { hasText: 'skipped · 14' }).waitFor({ timeout: 60000 });
+    console.log('✓ Chrome 373,138 records, selection to visible report ' + scan +
+      ' ms, same-ledger re-import ' + Math.round(performance.now() - resumed) + ' ms');
+  } finally {
+    await page.context().close();
+    for (const path of paths) await unlink(path);
+    await rmdir(tmp);
+  }
+}
+
+async function screenshots() {
+  for (const locale of ['en-US', 'zh-CN']) {
+    const page = await session(url, 1280, 900, locale);
+    await click(page, 'demo');
+    await page.locator('.record').first().waitFor();
+    await page.screenshot({ path: 'docs/report-' + locale.slice(0, 2) + '.png', fullPage: true });
+    await page.context().close();
+  }
+}
+
+try {
+  browser = await chromium.launch({ ...browserOptions, headless: true });
+  console.log('Chrome', browser.version());
+  await demoAndExports();
+  await livePath();
+  await responsive();
+  if (stress) await largeRun();
+  if (capture) await screenshots();
+  assert.deepEqual(errors, []);
+  assert.equal(calls.every(target => [fileUrl, url, url + 'index.html'].includes(target)), true);
+  console.log('✓ No external network requests, page errors or CSP failures');
+} finally {
+  if (errors.length) console.error(errors.slice(0, 5));
+  await browser?.close();
+  server.close();
+}

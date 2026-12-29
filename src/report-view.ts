@@ -18,7 +18,7 @@ function gapsFor(s: Series) {
 
 function title(s: Summary) {
   const n = numbers(s.counts.conflicts);
-  if (s.counts.conflicts) return t(n + (s.counts.conflicts === 1 ? ' conflicting path' : ' conflicting paths'), n + ' 个路径存在冲突');
+  if (s.counts.conflicts) return t(n + (s.counts.conflicts === 1 ? ' conflicting path' : ' conflicting paths'), n + ' 处路径冲突');
   if (s.missingParts) return t('Check the ZIP sequence', '请核对卷号');
   if (!s.counts.media) return t('No supported media found', '未找到支持的媒体文件');
   return t('No path conflicts found', '未发现路径冲突');
@@ -34,16 +34,16 @@ function message(s: Summary) {
 function counters(s: Summary) {
   return html`<div class="statline">
     <span><b>${numbers(s.volumes.length)}</b> ${t(s.volumes.length === 1 ? 'ZIP' : 'ZIPs', '个 ZIP')}</span>
-    <span><b>${numbers(s.series.length)}</b> ${t('series', '组系列')}</span>
+    <span><b>${numbers(s.series.length)}</b> ${t('series', '个系列')}</span>
     <span><b>${numbers(s.counts.media)}</b> ${t('media files', '份媒体')}</span>
-    <span><b>${numbers(s.matched)}</b> ${t('JSON matches', '份 JSON 配对')}</span>
+    <span><b>${numbers(s.matched)}</b> ${t('JSON matches', '组 JSON 配对')}</span>
   </div>`;
 }
 
 function compactPlan(s: Summary) {
   return html`<aside class="side">
     <section class="plan surface">
-      <div class="plan-title">${icon('layers', 20)}<h2>${t('Series plan', '系列计划')}</h2></div>
+      <div class="plan-title">${icon('layers', 20)}<h2>${t('Series plan', '分卷概览')}</h2></div>
       <p class="caption">${t('Use a separate folder for each series.', '每个系列分别存放在独立文件夹中。')}</p>
       <div class="series-list">${s.series.slice(0, 4).map((series, i) => html`<div class="series-entry">
         <div class="row-top"><span class="series-badge">${serial(i)}</span>
@@ -81,7 +81,7 @@ export function dashboard(s: Summary, demo: boolean, skipped: number, section: S
       </div>
       <div class="actions">
         <button class="btn primary" data-act="choose">${icon(demo ? 'folder' : 'plus')} ${demo ? t('Use my files', '检查自己的文件') : t('Add files', '添加文件')}</button>
-        <button class="btn secondary" data-act="exports">${icon('down')} ${t('Export', '导出')}</button>
+        <button class="btn secondary" data-act="exports">${icon('down')} ${t('Save & export', '保存与导出')}</button>
         <button class="btn plain" data-act="clear">${t('Clear', '清空')}</button>
       </div>
     </section>
