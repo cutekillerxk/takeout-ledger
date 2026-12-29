@@ -88,7 +88,7 @@ async function checkA11y(page) {
 
 async function layout(page) {
   const failures = await page.evaluate(() => {
-    const checks = [document.documentElement, ...document.querySelectorAll('.tabs, .record, .drop, .hero, dialog[open]')];
+    const checks = [document.documentElement, ...document.querySelectorAll('.dash-head, .tabs, .record, .drop, .hero, dialog[open]')];
     return checks.filter(el => el.scrollWidth > el.clientWidth + 1)
       .map(el => [el.className || el.nodeName, el.scrollWidth, el.clientWidth]);
   });

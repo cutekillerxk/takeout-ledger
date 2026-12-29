@@ -117,7 +117,7 @@ h1 { font-family: var(--display); font-weight: 400; }
 }
 .dash-head, .filterline, .record-head, .pagination, .dialog-head, .zip-list, .sizes > div { justify-content: space-between; }
 .dash-head { gap: 25px; }
-.dash-head .actions { flex: none; gap: 9px; }
+.dash-head .actions { flex: none; gap: 9px; max-width: 100%; min-width: 0; }
 .dash-head h1 { font-size: clamp(35px, 3.9vw, 50px); line-height: 1.13; letter-spacing: -.04em; margin: 9px 0 10px; }
 .dash-head p:not(.overline) { color: var(--muted); font-size: 15px; line-height: 1.58; }
 .demo-badge { letter-spacing: 1.1px; background: #dcebe0; border-radius: 5px; padding: 5px 9px; font-size: 11px; }
@@ -319,6 +319,8 @@ dialog::backdrop { background: #152f2855; backdrop-filter: blur(3px); }
   .intro .btn { font-size: 13px; padding-inline: 9px; min-height: 44px; }
   .lead { font-size: 15px; }
   .dash-head .btn { padding-inline: 7px; gap: 5px; }
+  .dash-head .actions { column-gap: 6px; }
+  .dash-head .actions .primary .icon { display: none; }
   .tabs button { padding-inline: 6px; font-size: 12px; gap: 4px; }
   .tabs button span { padding: 2px 4px; }
   .footerbar { font-size: 12px; }
