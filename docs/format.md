@@ -14,6 +14,8 @@
 
 In a local `file:` page, the Windows Playwright build of WebKit failed to read a `File` cloned to a worker created from a Blob. Moving each read to the page also lets the offline example and selected ZIPs exercise exactly the same transfer path. The [range tests](../tests/ranges.test.ts) include a 3 MiB photo in an uncommented ZIP. Only 76 bytes cross the channel for that ZIP, including the 22-byte end record and one 54-byte directory entry.
 
+The Windows WebKit build also intermittently returned `NotFoundError` for selected disk files with a whole-second modification timestamp. Only for that error and timestamp, the page retries the same range on the same `File`, pausing about 5 ms between attempts. It allows up to 16 attempts in total and starts no further attempt after 500 ms. A read already in progress may take longer. Other errors follow the usual failure path immediately.
+
 After `npm run build`, use `node scripts/offline.mjs` to import ZIPs, save a ledger, reload, restore the ledger and run the demo with networking disabled. The script uses Chrome by default. Set `TEST_BROWSER` to `firefox` or `webkit` if the corresponding Playwright browser is installed. On Windows, all three engines passed this check. WebKit under Playwright does not cover every Safari configuration.
 
 ## Series, parts and sidecars
@@ -56,6 +58,28 @@ The report groups related findings under an affected media path and preserves wa
 
 The ZIP plan uses connected components of observed cross-part media–sidecar pairs. If A shares a pair with B and B shares one with C, the plan lists A, B and C together. Album associations and other dependencies can still span components. A plan describes working folders and estimates space. It never authorizes removal of an original or guarantees a successful import.
 
+## Cross-folder import risks
+
+[immich-go #1473](https://github.com/simulot/immich-go/issues/1473) describes 30,690 repeated name-and-size groups in one export. Two groups had differing CRC32 values. An independent tester [reported on PR #1474](https://github.com/simulot/immich-go/pull/1474) that build `60713ae` still skipped different JPEGs in these groups. One case spanned two folders within a single series. This observation applies to that test and cannot predict the behavior of every importer or release.
+
+Takeout Ledger groups supported media by **literal filename including extension** and **exact uncompressed byte count**. An entry gets a warning only if another member has both a different folder and a different declared CRC32. The folder comparison uses the same NFC and lowercase rule as the path check. Case-only folder variants therefore stay in the path check. Sidecars, other file sizes and ordinary album copies with matching CRCs do not trigger an import group on their own.
+
+For example, suppose three entries called `x.jpg` have the same size.
+
+| Folder | CRC32 | Path conflict | Import group |
+| --- | --- | --- | --- |
+| Year, series 1 | `11111111` | Yes | — |
+| Year, series 2 | `22222222` | Yes | `IM-001` |
+| Album, series 3 | `11111111` | No | `IM-001` |
+
+The first entry differs from the second only within the same path. Its copy in Album has the same CRC. The second and third entries differ across folders. The report counts one path conflict and one import risk group, even though an entry belongs to both. The group also counts once in each participating series, so adding per-series counts can overstate the total.
+
+The check counts CRCs for each filename and size, then subtracts counts in the current folder to identify other CRCs elsewhere. This takes an expected linear number of map operations without enumerating pairs. The preview puts two contrasting entries first. A filtered preview also includes a matching path. The [regressions](../tests/import-risks.test.ts) include 20,001 entries with a shared filename and size.
+
+Use the CSV `import_group` and `import_action` columns to find affected rows. The action `verify_originals_by_content_after_import` means comparing each original with the destination file by content after import. The existing `risk` column records the path verdict independently. The private plan lists each affected path and CRC with a ZIP reference such as `Z001`, mapped to the full archive name above it. Both `IM-` and `Z` numbers are local to the current report and can change with the selection. The counts-only JSON includes `importRiskGroups` and excludes file details and review IDs.
+
+These comparisons use ZIP index values. Matching CRCs cannot establish identical contents. This check cannot detect every possible deduplication rule, and it never reads the destination library.
+
 ## Private JSONL v1
 
 The ledger consists of UTF-8 JSON arrays, one per line. A tiny example for a stored `x.jpg` containing the three bytes `abc` follows.
@@ -89,6 +113,6 @@ npm run test:browser -- --stress
 
 The default generator creates 14 independent ZIPs, 186,569 media entries, 186,569 JSON records and a circular set of cross-part matches. This reproduces an entry count from [immich-go #1319](https://github.com/simulot/immich-go/issues/1319). The synthetic files total about 75.8 MiB, including about 40 MiB of central directories. Real libraries have larger payloads and different paths, storage and memory pressure.
 
-On one Windows test machine, Chrome 159 showed the report in roughly 0.9–1.4 seconds across two local runs and reopened the saved index in about 0.8 seconds. These are smoke-test observations only. The script prints your own timings and asserts counts without using performance thresholds. Node’s reported maximum RSS includes fixture creation, indexing, analysis, saving and re-import.
+With the cross-folder check enabled, Chrome 159 on one Windows machine showed the report in roughly 1.4–1.9 seconds across two local runs and reopened the saved index in about 0.8–1.4 seconds. These are smoke-test observations only. The script prints your own timings and asserts counts without using performance thresholds. Node’s reported maximum RSS includes fixture creation, indexing, analysis, saving and re-import.
 
 The separate [ZIP64 count test](../tests/zip64.test.ts) uses Python’s standard ZIP writer with 65,536 entries. The [high-offset test](../tests/offset64.test.ts) supplies a virtual file with an index beyond 8 GiB. It does not create an 8 GiB backup.

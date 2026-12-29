@@ -22,6 +22,14 @@ Two photos can share a path like `Photos from 2025/IMG_0001(1).jpg` in different
 
 For unrecognized ZIP names, use the full `isolated-…/` folder in the plan. Its name stays stable when you add other parts. Display numbers like `S01` can change. Before reusing any older `isolated-S01/` folder, check which original ZIP it belongs to.
 
+## Check for files an importer might skip
+
+[Try two 666-byte entries in separate folders](https://cutekillerxk.github.io/takeout-ledger/#import-risk). The synthetic ZIPs have zero conflicting paths, two exact JSON matches and one import risk group. Open **Save & export → Example archives** to inspect the same two ZIPs offline. Their contents are placeholders.
+
+An album and a year folder can each contain an `IMG_0211(1).JPG` with the same byte count. Different CRC32 values suggest different contents. In [immich-go #1473](https://github.com/simulot/immich-go/issues/1473) and [the follow-up test of PR #1474](https://github.com/simulot/immich-go/pull/1474), an importer using the name and size to detect copies skipped distinct JPEGs across folders.
+
+When this pattern appears, **Import risks** lists the ZIPs and paths. A group can appear even with zero path conflicts. Save the private plan or filter the CSV by `import_group`, such as `IM-001`. Keep every original. After import, compare the actual files or their checksums with the originals stored at the destination. A warning alone cannot establish that your importer skipped a file. [See the matching rules and limits](docs/format.md#cross-folder-import-risks).
+
 ## Try a real failure pattern
 
 In [immich-go issue #1473](https://github.com/simulot/immich-go/issues/1473), a user reported 136 missing files with same-path counterparts of different sizes in another series. The [demo](https://cutekillerxk.github.io/takeout-ledger/#demo) reproduces the naming pattern with **synthetic data**. It creates ordinary ZIP containers using placeholder bytes in place of photos.
@@ -44,8 +52,8 @@ The single HTML file retains your selected file handles in the page. A Web Worke
 | Download | Contents | Handling |
 | --- | --- | --- |
 | JSONL ledger | Part names, directory statistics, paths, declared sizes and CRCs | Private. Reopen to resume. |
-| CSV list | File names, matching ZIPs, sidecars and conflict status | Private. Review in a spreadsheet. |
-| TXT plan | Suggested folders, missing numbers, part names, linked ZIPs and space estimates | Private. Use while staging files. |
+| CSV list | File names, ZIPs, sidecars, path status and import groups | Private. Review in a spreadsheet. |
+| TXT plan | Suggested folders, gaps, linked ZIPs, estimated space and import review locations | Private. Keep for checks after import. |
 | Counts-only JSON | Aggregate counts. Omits paths, dates, sizes and CRCs. | Inspect before sharing in an issue. |
 
 Choose a Photos-only export because supported media and sidecar names are indexed anywhere in the selected ZIPs. Downloaded reports remain on your device after the tab closes.

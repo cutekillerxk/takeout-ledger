@@ -1,6 +1,7 @@
-import { analyze, resultPage, type Analysis, type Section } from './core/analyze.ts';
+import { analyze, resultPage, sections, type Analysis } from './core/analyze.ts';
 import { collect, saveLedger } from './core/ledger.ts';
 import { checkAbort, InputError, type Part } from './core/model.ts';
+import { privatePlan } from './core/plan.ts';
 import { privateCSV, publicReport } from './core/reports.ts';
 import type { Reply, Request } from './protocol.ts';
 import { openFiles } from './ranges.ts';
@@ -28,6 +29,7 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
       const { format } = request;
       if (report) {
         const blob = format === 'ledger' ? saveLedger(parts)
+          : format === 'plan' ? privatePlan(report.summary, request.chinese, report.imports)
           : format === 'csv' ? privateCSV(report) : publicReport(report.summary);
         send({ type: 'download', format, blob });
       }
@@ -47,8 +49,7 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
     await pause();
     checkAbort(signal);
     const analysis = analyze(next.parts);
-    const preferred: Section[] = ['conflicts', 'split', 'loose', 'repeats', 'media'];
-    const section = preferred.find(tab => analysis.summary.counts[tab]) ?? 'media';
+    const section = sections.find(tab => analysis.summary.counts[tab]) ?? 'media';
     const result = resultPage(analysis, section);
     await pause();
     checkAbort(signal);

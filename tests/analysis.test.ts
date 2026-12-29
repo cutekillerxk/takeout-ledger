@@ -81,7 +81,7 @@ test('unknown archive names get isolated; unrelated files stay out of the ledger
 
 test('demo totals, search, pages and anonymized export are consistent', async () => {
   const result = await inspect(...examples());
-  assert.deepEqual(result.summary.counts, { media: 7, repeats: 1, conflicts: 1, split: 1, loose: 1 });
+  assert.deepEqual(result.summary.counts, { media: 7, repeats: 1, conflicts: 1, imports: 0, split: 1, loose: 1 });
   assert.equal(resultPage(result, 'media', 'IMG_0001').total, 2);
   assert.equal(resultPage(result, 'conflicts', 'absent').total, 0);
   assert.equal(resultPage(result, 'media', 'dunes', 77).page, 1);

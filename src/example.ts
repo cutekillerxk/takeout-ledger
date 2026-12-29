@@ -1,5 +1,5 @@
 // The demo uses actual ZIP containers with small, deliberately non-photographic
-// placeholder payloads. All four go through the same reader as user-selected files.
+// placeholder payloads. Both scenarios use the same reader as user-selected files.
 const encoder = new TextEncoder();
 
 function crc32(data: Uint8Array): number {
@@ -54,7 +54,16 @@ export function fixtureZip(name: string, records: SampleRecord[]): File {
   return new File([bytes], name, { type: 'application/zip', lastModified: 0 });
 }
 
-export function examples(): File[] {
+export function examples(importRisk = false): File[] {
+  if (importRisk) {
+    return ['Photos from 2021', 'Family'].map((folder, index) => {
+      const base = 'Takeout/Google Photos/' + folder + '/IMG_0211';
+      return fixtureZip('takeout-20261225T010101Z-1-00' + (index + 1) + '.zip', [
+        [base + '(1).JPG', (index ? 'B' : 'A').repeat(666)],
+        [base + '.JPG.supplemental-metadata(1).json', '{"title":"IMG_0211.JPG"}'],
+      ]);
+    });
+  }
   const prefix = 'Takeout/Google Photos/Photos from 2025/';
   const part = (number: string, files: SampleRecord[]) => fixtureZip(
     'takeout-20261115T005845Z-' + number + '.zip',
@@ -87,8 +96,8 @@ export function examples(): File[] {
   ];
 }
 
-export async function examplePack(): Promise<File> {
-  const files = await Promise.all(examples().map(async file =>
+export async function examplePack(importRisk = false): Promise<File> {
+  const files = await Promise.all(examples(importRisk).map(async file =>
     [file.name, new Uint8Array(await file.arrayBuffer())] as const));
   return fixtureZip('takeout-ledger-example.zip', files);
 }

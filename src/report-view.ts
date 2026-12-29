@@ -1,23 +1,26 @@
-import type { Item, ResultPage, Row, Section, Summary, Volume } from './core/analyze.ts';
+import { sections, type Item, type ResultPage, type Row, type Section, type Summary, type Volume } from './core/analyze.ts';
 import { gapsFor, serial, staging } from './core/plan.ts';
-import { hex32 } from './core/reports.ts';
+import { hex32, importLabel } from './core/reports.ts';
 import { bytes, html, icon, labels, numbers, risks, statuses, t } from './ui.ts';
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const shortPart = (v: Volume) => serial(v.series) + (v.token ? ' · ' + v.token : '');
-const sections: Section[] = ['conflicts', 'split', 'loose', 'repeats', 'media'];
 
 function title(s: Summary) {
   const n = numbers(s.counts.conflicts);
   if (s.counts.conflicts) return t(n + (s.counts.conflicts === 1 ? ' conflicting path' : ' conflicting paths'), n + ' 处路径冲突');
+  if (s.counts.imports) return t(numbers(s.counts.imports) + (s.counts.imports === 1 ? ' import risk group' : ' import risk groups'),
+    numbers(s.counts.imports) + ' 组导入去重风险');
   if (s.missingParts) return t('Check the ZIP sequence', '请核对卷号');
   if (!s.counts.media) return t('No supported media found', '未找到支持的媒体文件');
   return t('No path conflicts found', '未发现路径冲突');
 }
 
 function message(s: Summary) {
+  if (s.counts.conflicts && s.counts.imports) return t('Keep the originals separate. Review both Conflicts and Import risks before migrating.', '请分开保留原件。迁移前请分别核对「冲突」与「导入去重风险」。');
   if (s.counts.conflicts) return t('Keep the originals separate. Review each path before combining folders.', '请分别保留原件，合并文件夹前逐一核对冲突路径。');
+  if (s.counts.imports) return t('An importer that matches by filename and size may skip a different file. Keep all originals.', '只按文件名和大小去重的工具可能跳过不同文件。请保留所有原件。');
   if (s.missingParts) return t('Some ZIP numbers are missing from your selection. Check the download list.', '所选文件的卷号存在缺口，请核对下载清单。');
   if (!s.counts.media) return t('Choose the original ZIPs from a Google Photos export.', '请选择来自 Google 相册导出的原始 ZIP。');
   return t('The selected ZIP indexes have no detected conflicts. Verify the part list and original files separately.', '所选 ZIP 索引中未检测到冲突，请另行核实卷号清单与原始文件。');
@@ -58,7 +61,7 @@ function compactPlan(s: Summary) {
 
 export function tabs(s: Summary, section: Section) {
   return html`<div class="tabs" role="group" aria-label="${t('Filter results', '筛选结果')}">
-    ${sections.map(tab => html`<button data-act="section" data-section="${tab}" aria-pressed="${String(tab === section)}">
+    ${sections.filter(tab => tab !== 'imports' || s.counts.imports).map(tab => html`<button data-act="section" data-section="${tab}" aria-pressed="${String(tab === section)}">
       ${labels()[tab]} <span>${numbers(s.counts[tab])}</span></button>`)}
   </div>`;
 }
@@ -100,7 +103,7 @@ export function dashboard(s: Summary, demo: boolean, skipped: number, section: S
   </div>`;
 }
 
-function detail(s: Summary, item: Item, showPath: boolean, showNote: boolean) {
+function detail(s: Summary, item: Item, showPath: boolean, showNote: boolean, reviewingImport: boolean) {
   const volume = s.volumes[item.volume];
   const { note, media } = item;
   return html`<details class="occurrence">
@@ -110,16 +113,21 @@ function detail(s: Summary, item: Item, showPath: boolean, showNote: boolean) {
       <span class="crc mono">${hex32(item.entry[2])}</span>
       <span class="note-status ${note ? 'linked' : ''}">
         ${note && icon('split', 15)}
-        ${item.state === 'split' && note ? t('JSON in ', 'JSON 在 ') + shortPart(s.volumes[note.volume]) : statuses()[item.state]}
+        ${item.state === 'split' && note ? t('JSON in ', 'JSON 在 ') + shortPart(s.volumes[note.volume])
+          : reviewingImport && note ? t('JSON in this ZIP', 'JSON 在本卷') : statuses()[item.state]}
       </span>
       ${icon('chevron', 15)}
       ${showPath && html`<span class="variant-path mono">${item.entry[0]}</span>`}
+      ${reviewingImport && html`<span class="variant-path mono archive-source">${volume.name}
+        <span class="compact-crc"> · CRC32 ${hex32(item.entry[2])}</span></span>`}
       ${showNote && note && html`<span class="variant-path mono">JSON · ${note.entry[0]}</span>`}
     </summary>
     <dl class="inspect">
       <div><dt>ZIP</dt><dd>${volume.name}</dd></div>
       <div><dt>${t('Path', '路径')}</dt><dd>${item.entry[0]}</dd></div>
       <div><dt>${t('Bytes · CRC32', '字节 · CRC32')}</dt><dd>${numbers(item.entry[1])} · ${hex32(item.entry[2])}</dd></div>
+      ${!reviewingImport && item.importGroup && html`<div><dt>${t('Import risks', '导入去重风险')}</dt><dd>${importLabel(item.importGroup)}</dd></div>`}
+      ${reviewingImport && item.risk && html`<div><dt>${t('Path check', '路径检查')}</dt><dd>${risks()[item.risk]}</dd></div>`}
       ${note && html`<div><dt>JSON · ZIP</dt><dd>${s.volumes[note.volume].name}</dd></div>
         <div><dt>JSON</dt><dd>${note.entry[0]}</dd></div>
         <div><dt>${t('JSON bytes · CRC32', 'JSON 字节 · CRC32')}</dt><dd>${numbers(note.entry[1])} · ${hex32(note.entry[2])}</dd></div>`}
@@ -130,22 +138,30 @@ function detail(s: Summary, item: Item, showPath: boolean, showNote: boolean) {
 }
 
 function card(s: Summary, row: Row, section: Section) {
-  const firstPath = row.items[0].entry[0];
+  const first = row.items[0];
+  const firstPath = first.entry[0];
+  const reviewingImport = section === 'imports';
   const showPath = row.items.some(item => item.entry[0] !== firstPath);
-  const showNote = row.items.some(item => item.note?.entry[0] !== row.items[0].note?.entry[0]);
-  const risk = row.risk ?? row.items[0].risk;
+  const showNote = !reviewingImport && row.items.some(item => item.note?.entry[0] !== first.note?.entry[0]);
+  const risk = row.risk ?? first.risk;
   const warning = risk && risk !== 'repeat';
   return html`<article class="surface record">
     <div class="record-head">
       <div>
         <h3>${nameOf(firstPath)}</h3>
-        ${folderOf(firstPath) && html`<p class="path mono">${folderOf(firstPath)}</p>`}
+        ${reviewingImport ? html`<p class="path mono">${importLabel(first.importGroup!)} · ${numbers(first.entry[1])} ${t('bytes', '字节')}
+          · ${numbers(row.items.length + row.omitted)} ${t('entries', '条记录')}</p>`
+          : folderOf(firstPath) && html`<p class="path mono">${folderOf(firstPath)}</p>`}
       </div>
-      ${risk && html`<span class="risk ${warning ? 'danger' : ''}">
-        ${warning && icon('warn', 15)} ${risks()[risk]}</span>`}
+      ${reviewingImport ? html`<span class="risk danger">${icon('warn', 15)} ${t('Same size, different CRCs', '大小相同，CRC 不同')}</span>`
+        : risk ? html`<span class="risk ${warning ? 'danger' : ''}">${warning && icon('warn', 15)} ${risks()[risk]}</span>`
+        : first.importGroup && html`<span class="risk danger">${icon('warn', 15)} ${t('Import risk', '导入去重风险')} · ${importLabel(first.importGroup)}</span>`}
     </div>
-    <div class="occurrences">${row.items.map(item => detail(s, item, showPath, showNote))}</div>
+    <div class="occurrences">${row.items.map(item => detail(s, item, showPath, showNote, reviewingImport))}</div>
     ${row.omitted > 0 && html`<p class="record-tip">+${numbers(row.omitted)} ${t('more in the private CSV.', '条记录，请查看私人 CSV。')}</p>`}
+    ${reviewingImport && html`<p class="record-tip">${icon('info', 16)}
+      ${t('After import, verify each original by content. Compare the files or their checksums with the copies at the destination.',
+        '导入后请逐一核对原件。将原件与目标库中的文件逐一比较，或比对各自的文件校验值。')}</p>`}
     ${section === 'conflicts' && html`<p class="record-tip">${icon('info', 16)}
       ${row.withinSeries ? t('At least one series has an internal conflict. Keep the affected ZIPs separate while you check the paths.', '至少一个系列内部存在冲突。请分开存放相关 ZIP，逐一核对路径。')
         : t('Keep each version with its own series. Avoid extracting both to one folder.', '请将各版本与各自系列存放在一起，避免解压到同一文件夹。')}</p>`}
@@ -155,6 +171,8 @@ function card(s: Summary, row: Row, section: Section) {
 export function results(s: Summary, section: Section, data: ResultPage, query: string) {
   const hints: Record<Section, string> = {
     conflicts: t('Expand a row to compare the original paths and JSON files.', '展开记录，核对原始路径和配套 JSON 文件。'),
+    imports: t('These names and sizes match across folders. Save the private plan to keep a list of all ZIPs and paths for review.',
+      '不同目录中存在同名、同大小的文件。可保存私人分卷计划，留存需要核对的 ZIP 和文件路径。'),
     split: t('Keep these ZIPs available together when matching photos and metadata.', '匹配照片和元数据时，请同时保留这些分卷。'),
     loose: t('Unmatched names can be normal for edited copies and Live Photos. Check for missing parts first.', '编辑副本和实况照片有时没有独立的 JSON。请先检查分卷是否齐全。'),
     repeats: t('Equal sizes and CRCs suggest a repeat. Verify the files before removing any copy.', '大小和 CRC 相同只能提示可能重复。移除副本前请核实原件。'),
@@ -176,6 +194,9 @@ export function results(s: Summary, section: Section, data: ResultPage, query: s
 export function plan(s: Summary, demo: boolean) {
   return html`<div class="guide">
     <p>${t('Keep original ZIPs intact. Use separate working folders for different series. Review any same-series conflicts before extracting.', '保留原始 ZIP。不同系列请使用独立工作目录。若同一系列内有冲突，请在解压前逐一核查。')}</p>
+    ${s.counts.imports > 0 && html`<p class="gap">${t('Import risk groups', '导入去重风险组数')} · ${numbers(s.counts.imports)}</p>
+      <p>${t('The private plan lists the ZIPs and paths for each group. After import, verify each original by content.',
+        '私人计划列出每组的 ZIP 和文件路径。导入后请按内容逐一核对原件。')}</p>`}
     <dl class="sizes">
       <div><dt>${t('All ZIPs', '压缩包合计')}</dt><dd>${bytes(s.bytes)}</dd></div>
       <div><dt>${t('All expanded entries', '全部文件解压估算')}</dt><dd>${bytes(s.expanded)}</dd></div>
@@ -189,6 +210,7 @@ export function plan(s: Summary, demo: boolean) {
       ${!group.known && html`<p class="gap">${t('Unknown archive name. This ZIP is isolated.', '文件名未识别，此 ZIP 已独立处理。')}</p>`}
       ${group.gaps.length > 0 && html`<p class="gap">${t('Check parts', '请核对卷号')} ${gapsFor(group)}</p>`}
       <p class="caption">${t('Expanded', '预计解压')} ${bytes(group.expanded)} · ${t('Conflicts', '冲突')} ${numbers(group.risks)}</p>
+      ${group.importGroups > 0 && html`<p class="gap">${t('Import risk groups touching this series', '涉及此系列的导入去重风险组数')} · ${numbers(group.importGroups)}</p>`}
       ${group.volumes.map(id => html`<div class="zip-list">
         <div><span class="mono">${s.volumes[id].name}</span><small>${bytes(s.volumes[id].bytes)}
           · ${numbers(s.volumes[id].media)} ${t('media', '媒体')} · ${numbers(s.volumes[id].sidecars)} JSON</small></div>
@@ -219,6 +241,6 @@ export function exportsView(demo: boolean) {
       <small>${t('For sharing. Omits names, dates, file sizes and CRCs.', '方便分享，不含名称、日期、文件大小和 CRC。')}</small></span>${icon('down')}</button>
     ${demo && html`<button data-act="download" data-format="samples">${icon('folder', 22)}<span>
       <b>${t('Example archives', '示例压缩包')} · ZIP</b>
-      <small>${t('Unpack once to get four test ZIPs. File contents are placeholders.', '解压外层即可获得 4 个测试 ZIP。文件内容为占位数据。')}</small></span>${icon('down')}</button>`}
+      <small>${t('Unpack once to get the test ZIPs. File contents are placeholders.', '解压外层即可获得测试 ZIP。文件内容为占位数据。')}</small></span>${icon('down')}</button>`}
   </div>`;
 }

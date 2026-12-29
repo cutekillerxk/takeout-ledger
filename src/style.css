@@ -157,6 +157,8 @@ h1 { font-family: var(--display); font-weight: 400; }
 .occurrence summary:hover { color: var(--green); }
 .occurrence[open] summary > .icon { transform: rotate(180deg); }
 .variant-path { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
+.archive-source { margin-top: -5px; }
+.compact-crc { display: none; }
 .occurrence strong { font-variant-numeric: tabular-nums; font-weight: 600; }
 .part-badge, .series-badge { background: #e8efe8; color: var(--green); font-weight: 600; font-size: 12px; padding: 5px 8px; border-radius: 5px; width: fit-content; }
 .series-badge { font-family: var(--mono); display: inline-block; }
@@ -273,6 +275,7 @@ dialog::backdrop { background: #152f2855; backdrop-filter: blur(3px); }
   .record-head { flex-wrap: wrap; margin-bottom: 14px; }
   .occurrence summary { grid-template-columns: 90px 70px 1fr 16px; }
   .occurrence .crc { display: none; }
+  .compact-crc { display: inline; }
   .inspect > div { grid-template-columns: 1fr; gap: 3px; }
   .tabs { gap: 6px; border: 0; }
   .tabs button { padding: 8px 9px; min-height: 38px; font-size: 13px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); }

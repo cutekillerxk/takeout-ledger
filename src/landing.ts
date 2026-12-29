@@ -106,6 +106,9 @@ export function help() {
     <h3>${t('3. Keep both originals', '3. 保留两份原件')}</h3>
     <p>${t('The app reads ZIP directory records and the archive trailer. It never extracts members or reads dates and locations from JSON. Equal sizes and CRCs suggest a repeat but cannot prove two photos are identical. Some media have no JSON of their own.', '工具只解析 ZIP 中央目录及末尾记录，不解压成员，也不读取 JSON 中的日期和位置。大小和 CRC 相同只能提示疑似重复。部分媒体本身就没有独立的 JSON。')}</p>
     <p>${t('A report cannot confirm cloud coverage, data integrity or import success. Verify the original files independently and keep another backup.', '报告无法确认云端内容齐全、文件完好或导入成功。请独立核实原件并保留另一份备份。')}</p>
+    <h3>${t('Import risks', '导入去重风险')}</h3>
+    <p>${t('The Import risks tab appears when files in different folders have the same filename and size but different CRC32 values. Some importers can mistake them for copies. Save the private plan, keep every original and verify each one by content after import.',
+      '不同目录有同名、同大小但 CRC32 不同的媒体时，会出现「导入去重风险」页签。部分导入工具可能误判为重复文件。请保存私人计划，保留所有原件，导入后按内容逐一核对。')}</p>
     <h3>${t('Using an older ledger', '使用旧清单')}</h3>
     <p>${t('Existing ledgers reopen with their saved paths. Versions that skipped .s.json or ..json cannot recover those names from a ledger alone. Start a new scan from the original ZIPs and save a new ledger to include them.', '旧清单仍可打开，但无法恢复当时未收录的 .s.json 或 ..json 等路径。若需要检查这些文件，请用原始 ZIP 重新开始检查并保存新清单。')}</p>
     <h3>${t('Privacy and limits', '隐私与限制')}</h3>

@@ -19,6 +19,7 @@ export interface Series {
   media: number;
   split: number;
   risks: number;
+  importGroups: number;
   bytes: number;
   expanded: number;
 }
@@ -48,7 +49,8 @@ export interface Summary {
   counts: Record<Section, number>;
 }
 
-export type Section = 'conflicts' | 'split' | 'loose' | 'repeats' | 'media';
+export const sections = ['conflicts', 'imports', 'split', 'loose', 'repeats', 'media'] as const;
+export type Section = typeof sections[number];
 export type Risk = 'content' | 'metadata' | 'ambiguous' | 'portable' | 'repeat';
 export type State = 'paired' | 'split' | 'unpaired' | 'ambiguousMedia' | 'ambiguousNote' | 'orphan' | 'matchedNote';
 
@@ -62,6 +64,7 @@ export interface Item extends Ref {
   note?: Ref;
   media?: Ref;
   risk?: Risk;
+  importGroup?: number;
 }
 
 interface Group {
@@ -73,6 +76,7 @@ interface Group {
 export interface Analysis {
   summary: Summary;
   conflicts: Group[];
+  imports: { items: Item[] }[];
   split: Item[];
   loose: Item[];
   repeats: Group[];
@@ -151,7 +155,7 @@ function scaffold(parts: Part[]): Summary {
       assigned.add(key);
       id = series.length;
       ids.set(identity, id);
-      series.push({ key, known: recognized, volumes: [], gaps: [], media: 0, split: 0, risks: 0, bytes: 0, expanded: 0 });
+      series.push({ key, known: recognized, volumes: [], gaps: [], media: 0, split: 0, risks: 0, importGroups: 0, bytes: 0, expanded: 0 });
     }
     if (!recognized) unknownArchives++;
     series[id].volumes.push(volumes.length);
@@ -180,7 +184,7 @@ function scaffold(parts: Part[]): Summary {
   return {
     volumes, series, clusters: [], records, indexBytes, bytes, expanded, missingParts, unknownArchives,
     recognizedNotes: 0, matched: 0, unpairedMedia: 0, unpairedNotes: 0, ambiguous: 0,
-    counts: { conflicts: 0, repeats: 0, split: 0, loose: 0, media: 0 },
+    counts: { conflicts: 0, imports: 0, repeats: 0, split: 0, loose: 0, media: 0 },
   };
 }
 
@@ -256,6 +260,69 @@ function collisionGroups(rows: Item[], volumes: Volume[]): Group[] {
   }
   if (!risk) return standalone;
   return [{ items: [...media, ...extras], risk, withinSeries }];
+}
+
+// An importer keyed by the literal filename and byte count can merge distinct
+// media across folders (immich-go #1473). This never changes the path verdict
+// or the exact JSON pairing. Only retain items with a cross-folder witness.
+function crossFolderDifferences(items: Item[]): Item[] {
+  const first = items[0].entry;
+  if (items.every(x => x.entry[2] === first[2])) return [];
+  if (items.length === 2) return fold(items[1].entry[0]) === fold(first[0]) ? [] : items;
+
+  const byFolder: Bucket<Item> = new Map();
+  const totals = new Map<number, number>();
+  for (const item of items) {
+    const [path, , crc] = item.entry;
+    index(byFolder, fold(path), item);
+    totals.set(crc, (totals.get(crc) ?? 0) + 1);
+  }
+  if (byFolder.size === 1) return [];
+
+  // Subtract this folder's counts. A different CRC must exist outside it.
+  // For A/red, A/blue, B/red this leaves only A/blue and B/red. No pair list.
+  const affected: Item[] = [];
+  for (const here of byFolder.values()) {
+    if (!Array.isArray(here)) {
+      affected.push(here);
+      continue;
+    }
+    const local = new Map<number, number>();
+    for (const { entry: [, , crc] } of here) local.set(crc, (local.get(crc) ?? 0) + 1);
+    const outside = items.length - here.length;
+    for (const item of here) {
+      const crc = item.entry[2];
+      if (totals.get(crc)! - local.get(crc)! < outside) affected.push(item);
+    }
+  }
+  // Keep an actual comparison visible even in a very large album group.
+  const [path, , crc] = affected[0].entry;
+  const key = fold(path);
+  const other = affected.findIndex(x => x.entry[2] !== crc && fold(x.entry[0]) !== key);
+  [affected[1], affected[other]] = [affected[other], affected[1]];
+  return affected;
+}
+
+function importRisks(media: Item[], summary: Summary): Analysis['imports'] {
+  const byNameAndSize: Bucket<Item> = new Map();
+  for (const item of media) {
+    const [path, size] = item.entry;
+    index(byNameAndSize, size + '/' + path.slice(path.lastIndexOf('/') + 1), item);
+  }
+  const groups: Analysis['imports'] = [];
+  for (const candidates of byNameAndSize.values()) {
+    if (!Array.isArray(candidates)) continue;
+    const items = crossFolderDifferences(candidates);
+    if (!items.length) continue;
+    groups.push({ items });
+    const seen = new Set<number>();
+    for (const item of items) {
+      item.importGroup = groups.length;
+      seen.add(summary.volumes[item.volume].series);
+    }
+    for (const id of seen) summary.series[id].importGroups++;
+  }
+  return groups;
 }
 
 export function analyze(parts: Part[]): Analysis {
@@ -344,15 +411,17 @@ export function analyze(parts: Part[]): Analysis {
       }
     }
   }
+  portable.clear();
+  const imports = importRisks(media, summary);
   summary.clusters = dependencies.list(volumes);
-  summary.counts = { conflicts: conflicts.length, repeats: repeats.length, split: split.length,
+  summary.counts = { conflicts: conflicts.length, imports: imports.length, repeats: repeats.length, split: split.length,
     loose: loose.length, media: media.length };
-  return { summary, conflicts, repeats, media, split, loose: loose.sort(byPath) };
+  return { summary, conflicts, imports, repeats, media, split, loose: loose.sort(byPath) };
 }
 
 export function resultPage(report: Analysis, section: Section, search = '', number = 1): ResultPage {
   const needle = search.trim().normalize('NFC').toLowerCase();
-  const source: (Group | Item)[] = report[section];
+  const source: (Omit<Row, 'omitted'> | Item)[] = report[section];
   const matches = (item: Item) => fold(item.entry[0]).includes(needle)
     || (item.note && fold(item.note.entry[0]).includes(needle))
     || (item.media && fold(item.media.entry[0]).includes(needle));
@@ -362,9 +431,13 @@ export function resultPage(report: Analysis, section: Section, search = '', numb
   const total = results.length;
   const pages = Math.max(1, Math.ceil(total / limits.pageSize));
   const page = Math.max(1, Math.min(pages, number));
-  const rows = results.slice((page - 1) * limits.pageSize, page * limits.pageSize).map(x =>
-    'items' in x
-      ? { items: x.items.slice(0, 8), risk: x.risk, withinSeries: x.withinSeries, omitted: Math.max(0, x.items.length - 8) }
-      : { items: [x], omitted: 0 });
+  const rows = results.slice((page - 1) * limits.pageSize, page * limits.pageSize).map(x => {
+    if (!('items' in x)) return { items: [x], omitted: 0 };
+    const items = x.items.slice(0, 8);
+    // Include a matching path in a filtered preview without losing the first
+    // two members that demonstrate a cross-folder CRC difference.
+    if (needle && x.items.length > items.length && !items.some(matches)) items[items.length - 1] = x.items.find(matches)!;
+    return { items, risk: x.risk, withinSeries: x.withinSeries, omitted: x.items.length - items.length };
+  });
   return { rows, total, page, pages };
 }

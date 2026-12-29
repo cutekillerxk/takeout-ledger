@@ -34,6 +34,7 @@ export function bytes(n: number) {
 
 export const labels = (): Record<Section, string> => ({
   conflicts: t('Conflicts', '冲突'),
+  imports: t('Import risks', '导入去重风险'),
   split: t('Split pairs', '跨卷配对'),
   loose: t('Unpaired', '未配对'),
   repeats: t('Repeats', '疑似重复'),

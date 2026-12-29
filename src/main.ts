@@ -1,5 +1,4 @@
 import type { ResultPage, Section, Summary } from './core/analyze.ts';
-import { privatePlan } from './core/plan.ts';
 import { examplePack, examples } from './example.ts';
 import { footer, header, help, landing } from './landing.ts';
 import type { Download, Reply, Request } from './protocol.ts';
@@ -18,6 +17,7 @@ let closeFiles: (() => void) | undefined;
 let search = '', ticket = 0, timer: ReturnType<typeof setTimeout> | undefined;
 let section: Section = 'conflicts', page: ResultPage | undefined, summary: Summary | undefined;
 let demo = false, skipped = 0, shouldScroll = false, restoredSubset = false;
+const importExample = location.hash === '#import-risk';
 
 function announce(text: string) {
   element('announce').textContent = text;
@@ -111,8 +111,8 @@ function clearSession() {
   window.scrollTo(0, 0);
 }
 
-function download(format: Download | 'plan', blob: Blob) {
-  const names: Record<Download | 'plan', string> = {
+function download(format: Download, blob: Blob) {
+  const names: Record<Download, string> = {
     plan: 'takeout-ledger-plan-private.txt',
     ledger: 'takeout-ledger-private.jsonl',
     totals: 'takeout-ledger-counts.json',
@@ -216,7 +216,7 @@ document.addEventListener('click', event => {
   const { act } = button.dataset;
   switch (act) {
     case 'choose': picker.click(); break;
-    case 'demo': addFiles(examples(), true); break;
+    case 'demo': addFiles(examples(importExample), true); break;
     case 'cancel': send({ type: 'cancel' }); break;
     case 'remove': read({ type: 'remove', index: Number(button.dataset.index) }); break;
     case 'close': modal.close(); break;
@@ -229,16 +229,13 @@ document.addEventListener('click', event => {
     case 'exports': dialog(t('Export results', '导出结果'), exportsView(demo)); break;
     case 'plan': if (summary) dialog(t('ZIP plan', '分卷计划'), plan(summary, demo)); break;
     case 'save-plan':
-      if (summary) download('plan', privatePlan(summary, chinese));
-      modal.close();
-      break;
     case 'download': {
-      const format = button.dataset.format as Download;
+      const format = act === 'save-plan' ? 'plan' : button.dataset.format as Download;
       button.setAttribute('disabled', '');
       if (format === 'samples') {
-        examplePack().then(blob => receive({ type: 'download', format, blob }))
+        examplePack(importExample).then(blob => receive({ type: 'download', format, blob }))
           .catch(() => receive({ type: 'error', code: 'readFailed', name: '' }));
-      } else send({ type: 'download', format });
+      } else send({ type: 'download', format, chinese });
       break;
     }
     case 'clear':
@@ -292,4 +289,4 @@ window.addEventListener('drop', event => {
   if (!modal.open) addFiles(event.dataTransfer?.files ?? null);
 });
 draw();
-if (location.hash === '#demo') addFiles(examples(), true);
+if (location.hash === '#demo' || importExample) addFiles(examples(importExample), true);

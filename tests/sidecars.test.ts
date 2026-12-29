@@ -80,7 +80,7 @@ test('mixed media and sidecar collisions are one finding with their within-serie
   assert.deepEqual(a.summary.series.map(s => s.risks), [1, 1]);
   assert.equal(resultPage(a, 'conflicts', 'present.jpg.json').total, 1);
   assert.deepEqual((await inspect(...examples())).summary.counts, {
-    media: 7, repeats: 1, conflicts: 1, split: 1, loose: 1,
+    media: 7, repeats: 1, conflicts: 1, imports: 0, split: 1, loose: 1,
   });
 });
 

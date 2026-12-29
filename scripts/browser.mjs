@@ -273,6 +273,87 @@ async function sidecarRegression() {
   console.log('✓ Orphan and folded JSON paths, stable folders after resume, v1 rescan advice');
 }
 
+async function importRiskRegression() {
+  const page = await session(fileUrl, 320, 900);
+  const archive = (n, rows) => fixtureZip('takeout-20261225T010101Z-' + n + '.zip', rows);
+  const a = archive('1-001', [['Year/x.jpg', 'red'], ['Year/x.jpg.json', '{}']]);
+  const b = archive('1-002', [['Album/x.jpg', 'sky'], ['Album/x.jpg.json', '{}']]);
+  const select = async files => {
+    await page.setInputFiles('#files', await Promise.all(files.map(input)));
+    await page.locator('.dashboard').waitFor();
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  };
+  await select([b, a]);
+  assert.equal(await text(page, 'h1'), '1 import risk group');
+  assert.equal(await page.locator('[data-section=imports]').getAttribute('aria-pressed'), 'true');
+  const paths = await text(page, '.record');
+  for (const value of ['IM-001', 'Year/x.jpg', 'Album/x.jpg', a.name, b.name, 'CRC32']) assert(paths.includes(value));
+  await layout(page);
+  await checkA11y(page);
+  const totals = (await save(page, 'totals')).buffer.toString();
+  assert.equal(JSON.parse(totals).totals.importRiskGroups, 1);
+  assert.equal(JSON.parse(totals).totals.conflictingPaths, 0);
+  assert.doesNotMatch(totals, /Album|Year|x\.jpg|IM-001|20261225/);
+  const csv = (await save(page, 'csv')).buffer.toString();
+  assert.equal(csv.split('"IM-001","verify_originals_by_content_after_import"').length - 1, 2);
+  const plan = (await save(page, 'plan')).buffer.toString();
+  for (const value of ['IM-001', 'Year/x.jpg', 'Album/x.jpg', a.name, b.name, 'CRC32']) assert(plan.includes(value));
+  await click(page, 'language');
+  assert.equal(await text(page, 'h1'), '1 组导入去重风险');
+  await click(page, 'plan');
+  assert.match(await text(page, 'dialog'), /涉及此系列的导入去重风险组数 · 1/);
+  await layout(page);
+  const downloaded = page.waitForEvent('download');
+  await click(page, 'save-plan');
+  const file = await downloaded;
+  assert.match((await readFile(await file.path())).toString(), /导入后.*逐一核对原件/);
+  await file.delete();
+  await page.reload();
+  await select([a, b, archive('2-001', [['Year/x.jpg', 'sky']])]);
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  assert.match(await text(page, '.dash-head'), /Import risks/);
+  await tab(page, 'imports');
+  await page.locator('.archive-source').first().waitFor();
+  assert.equal(await page.locator('.archive-source').count(), 2);
+  assert.doesNotMatch(await text(page, '.record'), /-2-001\.zip/);
+  await click(page, 'plan');
+  await page.locator('[data-act=remove][data-index="1"]').click();
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('[data-section=imports]').count(), 0);
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  await page.context().close();
+  console.log('✓ Cross-folder import review, mixed collision, Chinese and English private plans, shareable counts');
+}
+
+async function importExampleExport() {
+  const page = await session(fileUrl, 390, 844);
+  await page.goto(fileUrl + '#import-risk');
+  await page.reload();
+  await page.locator('.record-head h3', { hasText: 'IMG_0211(1).JPG' }).waitFor();
+  assert.equal(await text(page, 'h1'), '1 import risk group');
+  await layout(page);
+  const share = JSON.parse((await save(page, 'totals')).buffer.toString()).totals;
+  assert.equal(share.importRiskGroups, 1);
+  assert.equal(share.conflictingPaths, 0);
+  const pack = await save(page, 'samples');
+  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  execFileSync(python, ['-c', [
+    'from io import BytesIO', 'from sys import stdin', 'from zipfile import ZipFile',
+    'crcs = set()',
+    'with ZipFile(BytesIO(stdin.buffer.read())) as z:',
+    '    assert len(z.namelist()) == 2 and z.testzip() is None',
+    '    for name in z.namelist():',
+    '        with ZipFile(BytesIO(z.read(name))) as nested:',
+    '            assert nested.testzip() is None',
+    '            files = [i for i in nested.infolist() if i.filename.endswith("IMG_0211(1).JPG")]',
+    '            assert len(files) == 1 and files[0].file_size == 666',
+    '            crcs.add(files[0].CRC)',
+    'assert len(crcs) == 2',
+  ].join('\n')], { input: pack.buffer });
+  await page.context().close();
+  console.log('✓ Import risk deep link and two matching example archives');
+}
+
 async function responsive() {
   for (const [lang, width] of [['en-US', 320], ['zh-CN', 390], ['en-US', 768], ['zh-CN', 1280]]) {
     const page = await session(url, width, 844, lang);
@@ -352,6 +433,8 @@ try {
   await demoAndExports();
   await livePath();
   await sidecarRegression();
+  await importRiskRegression();
+  await importExampleExport();
   await responsive();
   if (stress) await largeRun();
   if (capture) await screenshots();
