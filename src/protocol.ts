@@ -1,13 +1,13 @@
 import type { ResultPage, Section, Summary } from './core/analyze.ts';
 import type { Problem } from './core/model.ts';
+import type { Selection } from './ranges.ts';
 
 export type Download = 'ledger' | 'csv' | 'totals' | 'samples';
 export type Request =
-  | { type: 'demo' }
-  | { type: 'add'; files: File[] }
+  | { type: 'add'; selection: Selection; demo: boolean }
   | { type: 'remove'; index: number }
   | { type: 'cancel' }
-  | { type: 'download'; format: Download }
+  | { type: 'download'; format: Exclude<Download, 'samples'> }
   | { type: 'page'; section: Section; search: string; page: number; ticket: number };
 
 export type Reply =

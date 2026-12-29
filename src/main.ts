@@ -1,7 +1,9 @@
 import type { ResultPage, Section, Summary } from './core/analyze.ts';
 import { privatePlan } from './core/plan.ts';
+import { examplePack, examples } from './example.ts';
 import { footer, header, help, landing } from './landing.ts';
 import type { Download, Reply, Request } from './protocol.ts';
+import { offerFiles } from './ranges.ts';
 import { dashboard, exportsView, plan, results, tabs } from './report-view.ts';
 import { chinese, errors, html, icon, numbers, t, toggleLanguage, type Fragment } from './ui.ts';
 
@@ -12,6 +14,7 @@ const picker = element('files') as HTMLInputElement;
 const main = element('main');
 const drag = element('drag');
 let worker: Worker | undefined, scanning = false;
+let closeFiles: (() => void) | undefined;
 let search = '', ticket = 0, timer: ReturnType<typeof setTimeout> | undefined;
 let section: Section = 'conflicts', page: ResultPage | undefined, summary: Summary | undefined;
 let demo = false, skipped = 0, shouldScroll = false;
@@ -53,7 +56,7 @@ function send(message: Request) {
     worker.onerror = failedWorker;
     worker.onmessageerror = failedWorker;
   }
-  worker.postMessage(message);
+  worker.postMessage(message, message.type === 'add' ? [message.selection.port] : []);
 }
 
 function failedWorker() {
@@ -92,6 +95,8 @@ function resetSearch() {
 
 function clearSession() {
   clearTimeout(timer);
+  closeFiles?.();
+  closeFiles = undefined;
   ticket++;
   worker?.terminate();
   worker = undefined;
@@ -146,6 +151,8 @@ function receive(reply: Reply) {
     modal.close();
     return;
   }
+  closeFiles?.();
+  closeFiles = undefined;
   scanning = false;
   if (reply.type === 'error') {
     if (reply.code === 'cancelled') {
@@ -170,8 +177,11 @@ function receive(reply: Reply) {
   announce(t('Check complete.', '检查完成。'));
 }
 
-function addFiles(files: FileList | null) {
-  if (files?.length) read({ type: 'add', files: [...files] });
+function addFiles(files: FileList | File[] | null, isDemo = false) {
+  if (scanning || !files?.length) return;
+  const { selection, close } = offerFiles([...files]);
+  closeFiles = close;
+  read({ type: 'add', selection, demo: isDemo });
 }
 
 picker.addEventListener('change', () => {
@@ -206,7 +216,7 @@ document.addEventListener('click', event => {
   const { act } = button.dataset;
   switch (act) {
     case 'choose': picker.click(); break;
-    case 'demo': read({ type: 'demo' }); break;
+    case 'demo': addFiles(examples(), true); break;
     case 'cancel': send({ type: 'cancel' }); break;
     case 'remove': read({ type: 'remove', index: Number(button.dataset.index) }); break;
     case 'close': modal.close(); break;
@@ -225,7 +235,10 @@ document.addEventListener('click', event => {
     case 'download': {
       const format = button.dataset.format as Download;
       button.setAttribute('disabled', '');
-      send({ type: 'download', format });
+      if (format === 'samples') {
+        examplePack().then(blob => receive({ type: 'download', format, blob }))
+          .catch(() => receive({ type: 'error', code: 'readFailed', name: '' }));
+      } else send({ type: 'download', format });
       break;
     }
     case 'clear':
@@ -279,4 +292,4 @@ window.addEventListener('drop', event => {
   if (!modal.open) addFiles(event.dataTransfer?.files ?? null);
 });
 draw();
-if (location.hash === '#demo') read({ type: 'demo' });
+if (location.hash === '#demo') addFiles(examples(), true);

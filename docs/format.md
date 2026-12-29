@@ -4,11 +4,17 @@
 
 ## Data flow
 
-1. The page sends browser `File` handles to a dedicated Web Worker. The reader looks at the final 22 bytes first. If it needs a ZIP comment search, it inspects a tail window of up to 65,557 bytes. That window can overlap compressed bytes in a small archive. It never decompresses a member.
+1. The page holds the selected `File` objects until a scan ends. A dedicated worker requests one range at a time over a [private MessageChannel](../src/ranges.ts). The page transfers the selected bytes and releases its copy. The reader looks at the final 22 bytes first. If it needs a ZIP comment search, it inspects a tail window of up to 65,557 bytes. That window can overlap compressed bytes in a small archive. It never decompresses a member.
 2. The reader resolves EOCD and ZIP64 records using [PKWARE APPNOTE sections 4.3.12–16 and 4.5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT). It reads the central directory in 1 MiB windows, rereading a record at the boundary as necessary. ZIP64 values outside JavaScript’s safe integer range fail explicitly.
 3. All central-directory entries contribute to record and expanded-byte totals. The retained rows contain only paths, declared uncompressed sizes and CRC32 values for supported media and potential sidecars. Unrelated ZIP member names stay out of the saved ledger.
 4. A selection is staged as a unit. Cancellation, an invalid trailer, a corrupt record or a conflicting part prevents the whole new selection from committing. A worker crash or browser reload loses the in-memory session.
 5. Search runs in the worker. The page receives a summary and up to 20 rows per request. Each visible collision shows up to eight occurrences. The private CSV contains the full list.
+
+### Offline compatibility
+
+In a local `file:` page, the Windows Playwright build of WebKit failed to read a `File` cloned to a worker created from a Blob. Moving each read to the page also lets the offline example and selected ZIPs exercise exactly the same transfer path. The [range tests](../tests/ranges.test.ts) include a 3 MiB photo in an uncommented ZIP. Only 76 bytes cross the channel for that ZIP, including the 22-byte end record and one 54-byte directory entry.
+
+After `npm run build`, use `node scripts/offline.mjs` to import ZIPs, save a ledger, reload, restore the ledger and run the demo with networking disabled. The script uses Chrome by default. Set `TEST_BROWSER` to `firefox` or `webkit` if the corresponding Playwright browser is installed. On Windows, all three engines passed this check. WebKit under Playwright does not cover every Safari configuration.
 
 ## Series, parts and sidecars
 

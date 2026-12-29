@@ -23,4 +23,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: Test the built HTML in Chrome
-        run: node scripts/browser.mjs
+        run: |
+          node scripts/browser.mjs
+          node scripts/offline.mjs

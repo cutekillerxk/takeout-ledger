@@ -35,7 +35,7 @@ The workflow also addresses [limited scratch space](https://github.com/simulot/i
 
 ## What stays private
 
-One self-contained HTML file runs the reader in a Web Worker. The app has no runtime packages, remote fonts, analytics or upload endpoint. Its content security policy sets `connect-src 'none'`. Opening the hosted page contacts its host. Choosing files and running checks require no network. Reloading the page clears the in-memory session.
+The single HTML file retains your selected file handles in the page. A Web Worker requests up to 1 MiB at a time, parses the index and compares the paths. The app has no runtime packages, remote fonts, analytics or upload endpoint. Its content security policy sets `connect-src 'none'`. Opening the hosted page contacts its host. Choosing files and running checks require no network. Reloading the page clears the in-memory session.
 
 | Download | Contents | Handling |
 | --- | --- | --- |
@@ -70,6 +70,7 @@ The build produces `dist/index.html`. Open it directly or visit [the local previ
 npm run test:browser
 npm run benchmark
 npm run test:browser -- --stress
+node scripts/offline.mjs
 ```
 
 Tests cover an independently generated 65,536-member ZIP64 file, a **virtual** offset above 8 GiB, cross-series regressions, cancellation, malformed input, import idempotence, private exports, mobile layouts and offline network checks. The [reproducible benchmark](docs/format.md#benchmark) builds 14 synthetic ZIPs with 186,569 media entries and as many JSON sidecars, mirroring the entry count in [immich-go #1319](https://github.com/simulot/immich-go/issues/1319).

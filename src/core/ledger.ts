@@ -2,7 +2,7 @@ import {
   byText, checkAbort, checkedAdd, compareEntries, expect, identity, InputError, integer,
   isMedia, limits, MiB, sidecarTarget, validArchiveName, validPath, type Entry, type Part,
 } from './model.ts';
-import { readArchive } from './zip.ts';
+import { readArchive, type ByteSource, type Archive } from './zip.ts';
 
 // Chunk output instead of constructing a single multi-million-character string.
 export class TextOutput {
@@ -48,7 +48,7 @@ function decodeLine(line: string): unknown[] {
 }
 
 // Bound the input before parsing it, including malformed files with no newline.
-async function* ledgerLines(file: Blob, signal?: AbortSignal): AsyncGenerator<unknown[]> {
+async function* ledgerLines(file: ByteSource, signal?: AbortSignal): AsyncGenerator<unknown[]> {
   expect(file.size <= limits.ledgerBytes, 'ledgerLimit');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let tail = '';
@@ -69,7 +69,7 @@ async function* ledgerLines(file: Blob, signal?: AbortSignal): AsyncGenerator<un
 }
 
 export async function* readLedger(
-  file: Blob, signal?: AbortSignal, progress?: (completed: number, total: number) => void,
+  file: ByteSource, signal?: AbortSignal, progress?: (completed: number, total: number) => void,
 ): AsyncGenerator<Part> {
   const lines = ledgerLines(file, signal);
   async function next() {
@@ -128,7 +128,7 @@ function equivalent(a: Part, b: Part): boolean {
 export type Progress = (file: string, which: number, selected: number, progress: number) => void;
 
 export async function collect(
-  existing: Part[], files: File[], signal?: AbortSignal, progress?: Progress,
+  existing: Part[], files: Archive[], signal?: AbortSignal, progress?: Progress,
 ): Promise<{ parts: Part[]; skipped: number }> {
   // Stage the whole selection. A corrupt later file or trailer leaves the session intact.
   expect(files.length <= limits.parts, 'tooManyParts');

@@ -16,7 +16,11 @@ function u64(view: DataView, pos: number) {
   return value;
 }
 
-export type Archive = Pick<File, 'name' | 'size' | 'slice'>;
+export type ByteSource = {
+  size: number;
+  slice(start: number, end: number): Pick<Blob, 'arrayBuffer'>;
+};
+export type Archive = ByteSource & { name: string };
 type Directory = { count: number; start: number; length: number };
 
 async function read(file: Archive, start: number, length: number): Promise<DataView> {

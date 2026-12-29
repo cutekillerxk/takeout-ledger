@@ -2,8 +2,8 @@ import { analyze, resultPage, type Analysis, type Section } from './core/analyze
 import { collect, saveLedger } from './core/ledger.ts';
 import { checkAbort, InputError, type Part } from './core/model.ts';
 import { privateCSV, publicReport } from './core/reports.ts';
-import { examplePack, examples } from './example.ts';
 import type { Reply, Request } from './protocol.ts';
+import { openFiles } from './ranges.ts';
 
 let parts: Part[] = [], report: Analysis | undefined;
 let demo = false;
@@ -26,8 +26,7 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
     }
     if (request.type === 'download') {
       const { format } = request;
-      if (format === 'samples') send({ type: 'download', format, blob: await examplePack() });
-      else if (report) {
+      if (report) {
         const blob = format === 'ledger' ? saveLedger(parts)
           : format === 'csv' ? privateCSV(report) : publicReport(report.summary);
         send({ type: 'download', format, blob });
@@ -37,10 +36,10 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
 
     current = new AbortController();
     const { signal } = current;
-    const nextDemo = request.type === 'demo' || (demo && request.type === 'remove');
+    const nextDemo = request.type === 'remove' ? demo : request.demo;
     const next = request.type === 'remove'
       ? { parts: parts.filter((_, index) => index !== request.index), skipped: 0 }
-      : await collect(demo || nextDemo ? [] : parts, nextDemo ? examples() : request.type === 'add' ? request.files : [],
+      : await collect(demo || nextDemo ? [] : parts, openFiles(request.selection),
         signal, (name, index, count, fraction) => {
           filename = name;
           send({ type: 'progress', name, index, count, fraction });
@@ -60,6 +59,7 @@ self.onmessage = async ({ data: request }: MessageEvent<Request>) => {
   } catch (error) {
     send({ type: 'error', code: error instanceof InputError ? error.code : 'readFailed', name: filename });
   } finally {
+    if (request.type === 'add') request.selection.port.close();
     current = undefined;
   }
 };
