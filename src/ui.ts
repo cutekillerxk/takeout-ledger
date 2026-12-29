@@ -19,7 +19,8 @@ export function html(strings: TemplateStringsArray, ...values: Slot[]): Fragment
   return new Fragment(strings.reduce((out, plain, i) => out + plain + render(values[i]), ''));
 }
 
-export let chinese = navigator.language.toLowerCase().startsWith('zh');
+const language = new URLSearchParams(globalThis.location?.search).get('lang');
+export let chinese = language === 'zh' || (language !== 'en' && navigator.language.toLowerCase().startsWith('zh'));
 export const t = (en: string, zh: string) => chinese ? zh : en;
 export const numbers = (n: number) => n.toLocaleString(chinese ? 'zh-CN' : 'en-US');
 export const toggleLanguage = () => { chinese = !chinese; };

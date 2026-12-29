@@ -2,7 +2,7 @@
 
 **解压 Google 相册的 Takeout 备份之前，先检查同名文件会不会互相覆盖。**
 
-[打开应用](https://cutekillerxk.github.io/takeout-ledger/) · [直接查看示例](https://cutekillerxk.github.io/takeout-ledger/#demo) · [English](README.md) · [检查规则与文件格式](docs/format.md)
+[打开应用](https://cutekillerxk.github.io/takeout-ledger/?lang=zh) · [直接查看示例](https://cutekillerxk.github.io/takeout-ledger/?lang=zh#demo) · [English](README.md) · [检查规则与文件格式](docs/format.md)
 
 不同导出系列中，完全相同的路径 `Photos from 2025/IMG_0001(1).jpg` 可能指向两张不同的照片。如果把两份备份解压到同一目录，照片可能被覆盖，也可能配上另一张照片的日期和位置。Takeout Ledger 会列出两个版本、各自所在的 ZIP，以及对应的 JSON 元数据文件。
 
