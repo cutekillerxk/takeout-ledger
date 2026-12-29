@@ -1,0 +1,304 @@
+import { byText, isMedia, limits, origin, sidecarTarget, type Entry, type Part } from './model.ts';
+
+export interface Volume {
+  name: string;
+  token: string;
+  series: number;
+  bytes: number;
+  expanded: number;
+  media: number;
+  sidecars: number;
+}
+
+export interface Series {
+  key: string;
+  known: boolean;
+  volumes: number[];
+  gaps: [number, number][];
+  media: number;
+  split: number;
+  risks: number;
+  bytes: number;
+  expanded: number;
+}
+
+export interface Cluster {
+  volumes: number[];
+  bytes: number;
+  expanded: number;
+  pairs: number;
+}
+
+export interface Summary {
+  volumes: Volume[];
+  series: Series[];
+  clusters: Cluster[];
+  records: number;
+  bytes: number;
+  expanded: number;
+  indexBytes: number;
+  recognizedNotes: number;
+  matched: number;
+  unpairedMedia: number;
+  unpairedNotes: number;
+  ambiguous: number;
+  unknownArchives: number;
+  missingParts: number;
+  counts: Record<Section, number>;
+}
+
+export type Section = 'conflicts' | 'split' | 'loose' | 'repeats' | 'media';
+export type Risk = 'content' | 'metadata' | 'ambiguous' | 'portable' | 'repeat';
+export type State = 'paired' | 'split' | 'unpaired' | 'ambiguousMedia' | 'ambiguousNote' | 'orphan';
+
+export interface Ref {
+  volume: number;
+  entry: Entry;
+}
+
+export interface Item extends Ref {
+  state: State;
+  note?: Ref;
+  risk?: Risk;
+}
+
+interface Group {
+  items: Item[];
+  risk: Risk;
+  withinSeries: boolean;
+}
+
+export interface Analysis {
+  summary: Summary;
+  conflicts: Group[];
+  split: Item[];
+  loose: Item[];
+  repeats: Group[];
+  media: Item[];
+}
+
+export interface Row {
+  items: Item[];
+  risk?: Risk;
+  withinSeries?: boolean;
+  omitted: number;
+}
+
+export interface ResultPage {
+  rows: Row[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
+// Most paths occur once. Avoid a per-path array for the common case.
+type Bucket<T> = Map<string, T | T[]>;
+function index<T extends object>(map: Bucket<T>, key: string, value: T) {
+  const previous = map.get(key);
+  if (!previous) map.set(key, value);
+  else if (Array.isArray(previous)) previous.push(value);
+  else map.set(key, [previous, value]);
+}
+
+// Components of the observed media → sidecar graph. Albums and embedded
+// relationships cannot be inferred from paths, so this is not an import order.
+class Dependencies {
+  parents: number[];
+  edges: number[];
+  constructor(n: number) {
+    this.parents = Array.from({ length: n }, (_, i) => i);
+    this.edges = Array(n).fill(0);
+  }
+  root(n: number): number {
+    if (this.parents[n] !== n) this.parents[n] = this.root(this.parents[n]);
+    return this.parents[n];
+  }
+  connect(a: number, b: number) {
+    const x = this.root(a), y = this.root(b);
+    this.parents[y] = x;
+    if (x !== y) this.edges[x] += this.edges[y];
+    this.edges[x]++;
+  }
+  list(volumes: Volume[]): Cluster[] {
+    const result = new Map<number, Cluster>();
+    for (const [i, v] of volumes.entries()) {
+      const root = this.root(i);
+      if (!this.edges[root]) continue;
+      const group = result.get(root) ?? { volumes: [], bytes: 0, expanded: 0, pairs: this.edges[root] };
+      group.volumes.push(i);
+      group.bytes += v.bytes;
+      group.expanded += v.expanded;
+      result.set(root, group);
+    }
+    return [...result.values()].sort((a, b) => b.bytes - a.bytes);
+  }
+}
+
+function scaffold(parts: Part[]): Summary {
+  const series: Series[] = [], volumes: Volume[] = [];
+  const ids = new Map<string, number>();
+  let records = 0, bytes = 0, expanded = 0, indexBytes = 0, unknownArchives = 0, missingParts = 0;
+  const ordinals: number[] = [];
+  for (const part of parts) {
+    const { series: key, recognized, ordinal, token } = origin(part.name);
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = series.length;
+      ids.set(key, id);
+      series.push({ key, known: recognized, volumes: [], gaps: [], media: 0, split: 0, risks: 0, bytes: 0, expanded: 0 });
+    }
+    if (!recognized) unknownArchives++;
+    series[id].volumes.push(volumes.length);
+    series[id].bytes += part.bytes;
+    series[id].expanded += part.expanded;
+    ordinals.push(ordinal ?? 0);
+    volumes.push({ name: part.name, token, series: id, bytes: part.bytes, expanded: part.expanded, media: 0, sidecars: 0 });
+    records += part.records;
+    indexBytes += part.indexBytes;
+    bytes += part.bytes;
+    expanded += part.expanded;
+  }
+
+  for (const group of series) {
+    let last = 0;
+    group.volumes.sort((a, b) => ordinals[a] - ordinals[b]);
+    for (const id of group.volumes) {
+      const n = ordinals[id];
+      if (n > last + 1) {
+        group.gaps.push([last + 1, n - 1]);
+        missingParts += n - last - 1;
+      }
+      last = n;
+    }
+  }
+  return {
+    volumes, series, clusters: [], records, indexBytes, bytes, expanded, missingParts, unknownArchives,
+    recognizedNotes: 0, matched: 0, unpairedMedia: 0, unpairedNotes: 0, ambiguous: 0,
+    counts: { conflicts: 0, repeats: 0, split: 0, loose: 0, media: 0 },
+  };
+}
+
+const different = (a: Entry, b: Entry) => a[1] !== b[1] || a[2] !== b[2];
+
+function classify(items: Item[]): Risk {
+  const first = items[0];
+  if (items.some(x => different(first.entry, x.entry))) return 'content';
+  if (items.some(x => x.entry[0] !== first.entry[0])) return 'portable';
+  if (items.some(x => x.state === 'ambiguousMedia')) return 'ambiguous';
+  if (items.some(x => Boolean(first.note) !== Boolean(x.note)
+    || (first.note && x.note && different(first.note.entry, x.note.entry)))) return 'metadata';
+  return 'repeat';
+}
+
+function byPath(a: Item, b: Item) {
+  return byText(a.entry[0], b.entry[0]) || a.volume - b.volume;
+}
+
+export function analyze(parts: Part[]): Analysis {
+  const summary = scaffold(parts);
+  const { volumes, series } = summary;
+  const media: Item[] = [], split: Item[] = [], loose: Item[] = [];
+  const conflicts: Group[] = [], repeats: Group[] = [];
+  const dependencies = new Dependencies(parts.length);
+  const portable: Bucket<Item> = new Map();
+
+  // Pair ONLY within one series, using exact paths. Keep each occurrence. Never
+  // let a later series replace the first series' bytes or JSON (immich-go #1473).
+  for (const group of series) {
+    const exact: Bucket<Item> = new Map();
+    for (const volume of group.volumes) {
+      for (const entry of parts[volume].entries) {
+        const path = entry[0];
+        if (isMedia(path)) {
+          volumes[volume].media++;
+          group.media++;
+          const item: Item = { volume, entry, state: 'unpaired' };
+          media.push(item);
+          index(exact, path, item);
+          // This folded key identifies potential overwrite risks only. It never
+          // grants permission to pair files on case-insensitive filesystems.
+          index(portable, path.normalize('NFC').toLowerCase(), item);
+        } else {
+          const target = sidecarTarget(path);
+          if (target) {
+            volumes[volume].sidecars++;
+            summary.recognizedNotes++;
+            index(exact, target, { volume, entry, state: 'orphan' });
+          }
+        }
+      }
+    }
+    for (const bucket of exact.values()) {
+      if (!Array.isArray(bucket)) {
+        loose.push(bucket);
+        if (bucket.state === 'orphan') summary.unpairedNotes++;
+        else summary.unpairedMedia++;
+        continue;
+      }
+      if (bucket.length === 2 && bucket[0].state !== bucket[1].state) {
+        const [item, note] = bucket[0].state === 'orphan' ? [bucket[1], bucket[0]] : bucket;
+        item.note = { volume: note.volume, entry: note.entry };
+        summary.matched++;
+        if (item.volume !== note.volume) {
+          item.state = 'split';
+          split.push(item);
+          group.split++;
+          dependencies.connect(item.volume, note.volume);
+        } else item.state = 'paired';
+        continue;
+      }
+      // No metadata to misassign if all occurrences are media with no note.
+      const hasMedia = bucket.some(x => x.state === 'unpaired');
+      const hasNotes = bucket.some(x => x.state === 'orphan');
+      for (const item of bucket) {
+        loose.push(item);
+        if (hasMedia && hasNotes) {
+          item.state = item.state === 'orphan' ? 'ambiguousNote' : 'ambiguousMedia';
+          summary.ambiguous++;
+        }
+        if (hasNotes && !hasMedia) summary.unpairedNotes++;
+        if (hasMedia && !hasNotes) summary.unpairedMedia++;
+      }
+    }
+  }
+
+  for (const value of portable.values()) {
+    if (!Array.isArray(value) && value.state !== 'ambiguousMedia') continue;
+    const items = Array.isArray(value) ? value : [value];
+    const risk = classify(items);
+    const seen = new Set<number>();
+    for (const item of items) {
+      item.risk = risk;
+      seen.add(volumes[item.volume].series);
+    }
+    const withinSeries = seen.size < items.length || risk === 'ambiguous';
+    const issue = { items, risk, withinSeries };
+    if (risk === 'repeat') repeats.push(issue);
+    else {
+      for (const id of seen) series[id].risks++;
+      conflicts.push(issue);
+    }
+  }
+  summary.clusters = dependencies.list(volumes);
+  summary.counts = { conflicts: conflicts.length, repeats: repeats.length, split: split.length,
+    loose: loose.length, media: media.length };
+  return { summary, conflicts, repeats, media, split, loose: loose.sort(byPath) };
+}
+
+export function resultPage(report: Analysis, section: Section, search = '', number = 1): ResultPage {
+  const needle = search.trim().normalize('NFC').toLowerCase();
+  const source: (Group | Item)[] = report[section];
+  const matches = (item: Item) => item.entry[0].normalize('NFC').toLowerCase().includes(needle)
+    || item.note?.entry[0].normalize('NFC').toLowerCase().includes(needle);
+  const results = needle
+    ? source.filter(x => 'items' in x ? x.items.some(matches) : matches(x))
+    : source;
+  const total = results.length;
+  const pages = Math.max(1, Math.ceil(total / limits.pageSize));
+  const page = Math.max(1, Math.min(pages, number));
+  const rows = results.slice((page - 1) * limits.pageSize, page * limits.pageSize).map(x =>
+    'items' in x
+      ? { items: x.items.slice(0, 8), risk: x.risk, withinSeries: x.withinSeries, omitted: Math.max(0, x.items.length - 8) }
+      : { items: [x], omitted: 0 });
+  return { rows, total, page, pages };
+}
