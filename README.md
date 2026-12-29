@@ -12,11 +12,15 @@ Two photos can share a path like `Photos from 2025/IMG_0001(1).jpg` in different
 
 1. Choose a **Google Photos–only ZIP export** in [Google Takeout](https://takeout.google.com/). Keep the original ZIP filenames.
 2. [Open Takeout Ledger](https://cutekillerxk.github.io/takeout-ledger/) and drop in the ZIPs. To use it disconnected, select **Save offline app** first, then open the downloaded HTML file.
-3. Expand a conflict to inspect its archive, full path, declared size, CRC32 and matching JSON. A sidecar is the small file containing metadata that travels with a photo.
+3. Expand a conflict to inspect its archive, full path, declared size, CRC32 and matching JSON. A sidecar is the small file containing metadata that travels with a photo. Two sidecars can overwrite each other even if their photo has yet to arrive. The check also flags case and Unicode variants such as `present.jpg.json` and `PRESENT.JPG.json`.
 4. Open **View ZIP plan** to check part numbers and see which ZIPs share photo–JSON pairs. Keep different series in separate working folders. Investigate any within-series conflicts before extracting.
 5. For a large export, use **Save & export → Save private ledger**. Reopen that `.jsonl` file and add later ZIPs. Re-selecting an unchanged index skips that part. A conflicting index for the same part stops the new selection and preserves earlier results.
 
 **Keep your originals.** This check cannot prove that a cloud library was exported in full, every media file is intact, or an import succeeded. Compare the final ZIP number of each series with the Takeout download list and verify another backup independently.
+
+**Resuming an older check?** Version 1 ledgers still open. Earlier builds skipped [shortened JSON suffixes](https://github.com/immich-app/immich/discussions/12292) such as `.jpg.s.json` and `.jpg..json`. To include them, start a fresh scan with the original ZIPs and save a new ledger. Adding a newly recognized file to an existing part changes its index and stops the selection.
+
+For unrecognized ZIP names, use the full `isolated-…/` folder in the plan. Its name stays stable when you add other parts. Display numbers like `S01` can change. Before reusing any older `isolated-S01/` folder, check which original ZIP it belongs to.
 
 ## Try a real failure pattern
 
@@ -51,7 +55,7 @@ Choose a Photos-only export because supported media and sidecar names are indexe
 - Supports independent ZIP and ZIP64 files with UTF-8 filenames. Encrypted archives, multi-disk ZIPs, `.tgz` files and extracted folders are outside this release.
 - Recognizes `takeout-YYYYMMDDThhmmssZ-1-001.zip` and `takeout-YYYYMMDDThhmmssZ-001.zip`. Unknown names are isolated. No ZIP listing can reveal an omitted final part without an external part count.
 - Reads the archive trailer and central directory. It never inflates media, parses JSON payloads, edits EXIF, deletes files or connects to a photo service. CRCs come from the directory. Matching size and CRC are only evidence of a possible repeat.
-- Matching uses exact folders and names inside one series. Truncated stems, edited copies and Live Photos may have no recognized individual JSON. Ambiguous pairs stay unresolved. Album copies count as separate occurrences. See [format and checks](docs/format.md).
+- Matching uses exact folders and names inside one series. A numbered sidecar such as `cat.jpg.s(2).json` targets `cat(2).jpg`. Truncated stems, edited copies and Live Photos may have no recognized individual JSON. Ambiguous pairs stay unresolved. Related media and JSON warnings appear together. See [format and checks](docs/format.md).
 - Per session, up to 512 ZIPs, 500,000 directory records, 128 MiB of central directories and 64 Mi UTF-16 units of retained paths. Each ledger is limited to 192 MiB. Available browser memory may impose a lower limit.
 
 ## Build and verify

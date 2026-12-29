@@ -12,7 +12,7 @@ export type Request =
 
 export type Reply =
   | { type: 'progress'; name: string; index: number; count: number; fraction: number }
-  | { type: 'ready'; summary: Summary; demo: boolean; skipped: number; section: Section; result: ResultPage }
+  | { type: 'ready'; summary: Summary; demo: boolean; skipped: number; restoredSubset: boolean; section: Section; result: ResultPage }
   | { type: 'page'; ticket: number; result: ResultPage }
   | { type: 'download'; format: Download; blob: Blob }
   | { type: 'error'; code: Problem; name: string };

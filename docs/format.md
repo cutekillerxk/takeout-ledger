@@ -18,7 +18,9 @@ After `npm run build`, use `node scripts/offline.mjs` to import ZIPs, save a led
 
 ## Series, parts and sidecars
 
-Given `takeout-20261115T005845Z-2-003.zip`, the series key is `20261115T005845Z-2` and the part number is 3. With no series number, the timestamp is the key. A download suffix such as ` (1).zip` keeps the original part identity. Unknown ZIP names each get their own isolated key. A series starts at 001 for gap detection. The tool cannot infer an unselected final part.
+Given `takeout-20261115T005845Z-2-003.zip`, the series key is `20261115T005845Z-2` and the part number is 3. With no series number, the timestamp is the key. A download suffix such as ` (1).zip` keeps the original part identity for recognized Takeout names. A series starts at 001 for gap detection. The tool cannot infer an unselected final part.
+
+Unrecognized ZIPs are isolated by exact filename. `Family.zip` and `Family (1).zip` have separate folders. Two ZIPs with the same name and different indexes cannot be added together. The suggested folder is `isolated-` followed by 16 lowercase hex digits. The [folder label](../src/core/plan.ts) uses 64-bit FNV-1a over UTF-8 JSON lines containing the exact filename, ZIP statistics and sorted retained rows. A rename or a changed index can change the label. Inserting or removing other ZIPs leaves it intact. The label cannot establish file equality. If two suggested names collide in the same check, the selection stops. Verify any older `isolated-S01/` folders against their original ZIPs before reuse. `S01` and similar display labels can change with sorting.
 
 A part is considered already indexed if its identity, ZIP size, entry count, central-directory size, total expanded size and sorted retained triples agree. It compares indexes only. Retaining an existing part does not prove that its payload bytes are unchanged.
 
@@ -29,23 +31,27 @@ Within a series, match the exact path including the parent folder. The following
 | `cat.jpg` | `cat.jpg.json` |
 | `cat.jpg` | `cat.jpg.supplemental-metadata.json` |
 | `cat.jpg` | `cat.jpg.supp.json` |
+| `cat.jpg` | `cat.jpg.s.json` or `cat.jpg..json` |
 | `cat(2).jpg` | `cat.jpg.supplemental-metadata(2).json` |
+| `cat(2).jpg` | `cat.jpg.s(2).json` |
 | `cat(1)(2).jpg` | `cat(1).jpg.supplemental-metadata(2).json` |
 
-The recognizer accepts a prefix of `supplemental-metadata` with at least two characters. It does not attempt a fuzzy match on truncated media stems. If a bucket contains exactly one media entry and one sidecar, the pair is reported. With more candidates, every unresolved occurrence stays visible. A photo in an album and its copy in a year folder count separately.
+The recognizer removes at most one `supplemental-metadata` suffix or prefix, even when only the separator dot remains. [Immich discussion #12292](https://github.com/immich-app/immich/discussions/12292) reports `.s.json`, `..json` and numbered truncations such as `.suppl(2).json`. The `.s(2).json` test combines those rules. The remaining media stem and extension must match exactly. If a bucket contains exactly one media entry and one sidecar, the pair is reported. With more candidates, every unresolved occurrence stays visible. A photo in an album and its copy in a year folder count separately.
 
 Recognized photo extensions include `jpg`, `jpeg`, `heic`, `heif`, `avif`, `png`, `gif`, `tif`, `tiff`, `webp` and common raw formats. Video extensions include `mov`, `mp4`, `m4v`, `avi`, `mkv`, `webm` and others. [The complete allow-list lives in model.ts](../src/core/model.ts).
 
 ## Interpreting conflicts
 
-The collision pass compares media paths after Unicode NFC normalization and lowercasing. That folded key is used only for warnings. It does not drive sidecar matching or model every filesystem’s behavior.
+After pairing, the collision pass compares full media paths and full recognized JSON paths after Unicode NFC normalization and lowercasing. This normalization is used only for warnings and search. It cannot model every filesystem’s behavior. Two records for `x.jpg.json` can collide even without `x.jpg`. The names `x.jpg.json` and `x.jpg.s.json` have distinct paths. If both are candidates for one photo in a series, the match remains ambiguous.
+
+The report groups related findings under an affected media path and preserves warnings within a series even when the same path also collides across series. A collision affecting only JSON appears under the actual JSON path. For example, `present.jpg` can keep an exact match to `present.jpg.json` while an unmatched `PRESENT.JPG.json` triggers a separate spelling warning. Expand each version to check the original names and ZIPs.
 
 | Result | Meaning |
 | --- | --- |
 | Size or CRC differs | At least one same-path occurrence has a different declared size or CRC. Keep both versions. |
 | Case or Unicode overlap | Different literal spellings can map to the same path on some filesystems. |
 | Ambiguous sidecars | Multiple candidates in a series prevent a unique match. |
-| Sidecar records differ | Comparable media have different sidecar sizes or CRCs, or one occurrence lacks a match. |
+| Sidecar records differ | Sidecars have different sizes or CRCs, or a comparable media occurrence lacks a match. |
 | Same size and CRC | A repeat is possible. The ZIP index cannot establish byte-for-byte equality. |
 
 The ZIP plan uses connected components of observed cross-part media–sidecar pairs. If A shares a pair with B and B shares one with C, the plan lists A, B and C together. Album associations and other dependencies can still span components. A plan describes working folders and estimates space. It never authorizes removal of an original or guarantees a successful import.
@@ -69,6 +75,8 @@ The ledger consists of UTF-8 JSON arrays, one per line. A tiny example for a sto
 | End | `"end"`, count of all retained entries across parts |
 
 Version, field shapes, numeric bounds, counts, paths, duplicate part identities and the closing marker are checked during import. A valid ledger can still contain inaccurate or edited index values. Only reopen ledgers you trust. Keep them private.
+
+The v1 format has no writer version. A part with fewer retained rows than directory records can contain ordinary folders or unrelated files, or the original app may have skipped short sidecar suffixes. The app shows rescan advice when it restores such a part. Missing names cannot be reconstructed from counts. To include newly supported suffixes, start an empty session with the original ZIPs and save a fresh ledger. A changed index for an existing part stops the selection. Open new ledgers in a current build because earlier builds may reject newly recognized filenames.
 
 ## Benchmark
 

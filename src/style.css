@@ -156,6 +156,7 @@ h1 { font-family: var(--display); font-weight: 400; }
 .occurrence summary::-webkit-details-marker { display: none; }
 .occurrence summary:hover { color: var(--green); }
 .occurrence[open] summary > .icon { transform: rotate(180deg); }
+.variant-path { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
 .occurrence strong { font-variant-numeric: tabular-nums; font-weight: 600; }
 .part-badge, .series-badge { background: #e8efe8; color: var(--green); font-weight: 600; font-size: 12px; padding: 5px 8px; border-radius: 5px; width: fit-content; }
 .series-badge { font-family: var(--mono); display: inline-block; }
@@ -195,6 +196,7 @@ dialog::backdrop { background: #152f2855; backdrop-filter: blur(3px); }
 .dialog-head h2 { font-size: 21px; font-weight: 650; letter-spacing: -.45px; }
 .dismiss { width: 34px; height: 34px; border-radius: 7px; flex: none; background: #eef2eb; }
 .dialog-body { padding: 22px 25px 26px; }
+.guide .btn + .caption { margin-top: 12px; }
 .guide { font-size: 15px; color: var(--muted); line-height: 1.62; overflow-wrap: anywhere; }
 .guide h3 { color: var(--ink); font-size: 16px; font-weight: 650; margin: 22px 0 6px; }
 .guide h3:first-child { margin-top: 0; }

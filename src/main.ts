@@ -17,7 +17,7 @@ let worker: Worker | undefined, scanning = false;
 let closeFiles: (() => void) | undefined;
 let search = '', ticket = 0, timer: ReturnType<typeof setTimeout> | undefined;
 let section: Section = 'conflicts', page: ResultPage | undefined, summary: Summary | undefined;
-let demo = false, skipped = 0, shouldScroll = false;
+let demo = false, skipped = 0, shouldScroll = false, restoredSubset = false;
 
 function announce(text: string) {
   element('announce').textContent = text;
@@ -28,7 +28,7 @@ function draw() {
   document.title = t('Takeout Ledger · Google Photos ZIP checker', 'Takeout Ledger · Google 相册分卷检查');
   element('header').innerHTML = header().value;
   element('footer').innerHTML = footer().value;
-  main.innerHTML = summary && page ? dashboard(summary, demo, skipped, section, page, search).value : landing().value;
+  main.innerHTML = summary && page ? dashboard(summary, demo, skipped, section, page, search, restoredSubset).value : landing().value;
   drag.innerHTML = html`<div>${icon('upload', 40)} ${t('Drop ZIPs or a ledger', '松开以添加 ZIP 或清单')}</div>`.value;
 }
 
@@ -169,7 +169,7 @@ function receive(reply: Reply) {
   }
   if (!reply.summary.volumes.length) return clearSession();
   modal.close();
-  ({ summary, skipped, section, demo, result: page } = reply);
+  ({ summary, skipped, section, demo, result: page, restoredSubset } = reply);
   search = '';
   draw();
   main.focus({ preventScroll: true });

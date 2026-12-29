@@ -129,10 +129,11 @@ export type Progress = (file: string, which: number, selected: number, progress:
 
 export async function collect(
   existing: Part[], files: Archive[], signal?: AbortSignal, progress?: Progress,
-): Promise<{ parts: Part[]; skipped: number }> {
+): Promise<{ parts: Part[]; skipped: number; restoredSubset: boolean }> {
   // Stage the whole selection. A corrupt later file or trailer leaves the session intact.
   expect(files.length <= limits.parts, 'tooManyParts');
   const parts = new Map<string, Part>();
+  let restoredSubset = false;
   let records = 0, indexes = 0, chars = 0, totalSize = 0, totalExpanded = 0, skipped = 0;
   const add = (part: Part) => {
     const key = identity(part.name);
@@ -168,9 +169,14 @@ export async function collect(
       };
       add(await readArchive(file, signal, update, remaining));
     } else if (/\.jsonl$/i.test(file.name)) {
-      for await (const part of readLedger(file, signal, update)) add(part);
+      for await (const part of readLedger(file, signal, update)) {
+        // v1 has no writer version. Omitted records could be ordinary folders
+        // or previously unsupported short suffixes. Do not invent missing rows.
+        if (part.records > part.entries.length) restoredSubset = true;
+        add(part);
+      }
     } else throw new InputError('unsupported');
   }
   checkAbort(signal);
-  return { parts: [...parts.values()].sort((a, b) => byText(a.name, b.name)), skipped };
+  return { parts: [...parts.values()].sort((a, b) => byText(a.name, b.name)), skipped, restoredSubset };
 }

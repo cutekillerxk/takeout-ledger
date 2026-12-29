@@ -10,6 +10,7 @@ import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright-core';
 import axe from 'axe-core';
 import { examples, fixtureZip } from '../src/example.ts';
+import { collect, saveLedger } from '../src/core/ledger.ts';
 import { sampleBatch } from './sample-batch.ts';
 
 const stress = process.argv.includes('--stress');
@@ -212,6 +213,66 @@ async function livePath() {
   console.log('✓ Pages subpath, offline download, drag-and-drop, escaped filenames, pagination, cancellation');
 }
 
+async function sidecarRegression() {
+  const page = await session(fileUrl, 390, 844);
+  const archive = (number, entries) => fixtureZip('takeout-20261115T005845Z-1-' + number + '.zip', entries);
+  const select = async files => {
+    await page.setInputFiles('#files', await Promise.all(files.map(input)));
+    await page.locator('.dashboard').waitFor();
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  };
+  await select([
+    archive('001', [['present.jpg', 'a'], ['present.jpg.json', 'a'], ['gone.jpg.json', 'old']]),
+    archive('002', [['PRESENT.JPG.json', 'b'], ['gone.jpg.json', 'new']]),
+  ]);
+  assert.equal(await text(page, 'h1'), '2 conflicting paths');
+  assert.equal(await page.locator('.record').count(), 2);
+  assert.match(await text(page, '#results'), /PRESENT\.JPG\.json/);
+  assert.match(await text(page, '#results'), /gone\.jpg\.json/);
+  const pairing = page.locator('.occurrence', { hasText: 'JSON with a media match' });
+  await pairing.locator('summary').click();
+  assert.match(await pairing.innerText(), /Media path\s+present\.jpg/);
+  await layout(page);
+  await click(page, 'language');
+  assert.match(await text(page, 'h1'), /2 处路径冲突/);
+  await page.reload();
+  await select([
+    archive('001', [['x.jpg', 'x'], ['x.jpg.json', '{}']]),
+    fixtureZip('takeout-20261115T005845Z-2-001.zip', [['x.jpg', 'x'], ['x.jpg.JSON', '{}']]),
+  ]);
+  assert.equal(await text(page, 'h1'), '1 conflicting path');
+  assert.deepEqual(await page.locator('.variant-path').allTextContents(), ['JSON · x.jpg.json', 'JSON · x.jpg.JSON']);
+  await layout(page);
+  await page.reload();
+  const unknown = letter => fixtureZip('Family-' + letter + '.zip', [['same.jpg', letter]]);
+  await select([unknown('B'), unknown('C')]);
+  const snapshot = await save(page, 'ledger');
+  async function folders() {
+    await click(page, 'plan');
+    const names = await page.locator('.plan-group h3 .mono').allTextContents();
+    await layout(page);
+    await page.keyboard.press('Escape');
+    return names;
+  }
+  const initial = await folders();
+  assert.match(initial[0], /^isolated-[a-f0-9]{16}\/$/);
+  await page.reload();
+  await select([new File([snapshot.buffer], 'batch.jsonl'), unknown('A')]);
+  assert.deepEqual((await folders()).slice(1), initial);
+  await page.reload();
+  const raw = archive('001', [['x.jpg', 'a'], ['x.jpg.s.json', '{}']]);
+  const { parts } = await collect([], [raw]);
+  const legacy = saveLedger([{ ...parts[0], entries: [parts[0].entries[0]] }]);
+  await select([new File([legacy], 'legacy.jsonl')]);
+  assert.match(await text(page, '.restored'), /original ZIPs/);
+  await page.reload();
+  await select([raw]);
+  assert.match(await text(page, '.statline'), /1 JSON match/);
+  assert.equal(await page.locator('.restored').count(), 0);
+  await page.context().close();
+  console.log('✓ Orphan and folded JSON paths, stable folders after resume, v1 rescan advice');
+}
+
 async function responsive() {
   for (const [lang, width] of [['en-US', 320], ['zh-CN', 390], ['en-US', 768], ['zh-CN', 1280]]) {
     const page = await session(url, width, 844, lang);
@@ -290,6 +351,7 @@ try {
   console.log('Chrome', browser.version());
   await demoAndExports();
   await livePath();
+  await sidecarRegression();
   await responsive();
   if (stress) await largeRun();
   if (capture) await screenshots();

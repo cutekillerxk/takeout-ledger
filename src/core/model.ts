@@ -25,7 +25,7 @@ export const limits = {
 export type Problem =
   | 'unsupported' | 'brokenZip' | 'multipleDisks' | 'encrypted' | 'filename' | 'nonRegular'
   | 'number' | 'tooManyParts' | 'tooManyRecords' | 'tooMuchIndex' | 'tooManyPaths'
-  | 'ledgerLimit' | 'badLedger' | 'partConflict' | 'readFailed' | 'cancelled';
+  | 'ledgerLimit' | 'badLedger' | 'partConflict' | 'folderConflict' | 'readFailed' | 'cancelled';
 
 export class InputError extends Error {
   code: Problem;
@@ -81,10 +81,11 @@ export function sidecarTarget(path: string): string | undefined {
   const match = /(\(\d+\))?\.json$/i.exec(path);
   if (!match) return;
   let media = path.slice(0, match.index);
-  // Google shortens this suffix for long names. Match a prefix, never a fuzzy stem.
+  // A long name can leave just ".s.json" or "..json" (Immich discussion
+  // #12292). Drop at most one suffix, then require a complete media extension.
   const lastDot = media.lastIndexOf('.');
   const suffix = media.slice(lastDot + 1).toLowerCase();
-  if (lastDot >= 0 && suffix.length >= 2 && 'supplemental-metadata'.startsWith(suffix)) {
+  if (lastDot >= 0 && 'supplemental-metadata'.startsWith(suffix)) {
     media = media.slice(0, lastDot);
   }
   if (!isMedia(media)) return;

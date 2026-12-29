@@ -106,6 +106,8 @@ export function help() {
     <h3>${t('3. Keep both originals', '3. 保留两份原件')}</h3>
     <p>${t('The app reads ZIP directory records and the archive trailer. It never extracts members or reads dates and locations from JSON. Equal sizes and CRCs suggest a repeat but cannot prove two photos are identical. Some media have no JSON of their own.', '工具只解析 ZIP 中央目录及末尾记录，不解压成员，也不读取 JSON 中的日期和位置。大小和 CRC 相同只能提示疑似重复。部分媒体本身就没有独立的 JSON。')}</p>
     <p>${t('A report cannot confirm cloud coverage, data integrity or import success. Verify the original files independently and keep another backup.', '报告无法确认云端内容齐全、文件完好或导入成功。请独立核实原件并保留另一份备份。')}</p>
+    <h3>${t('Using an older ledger', '使用旧清单')}</h3>
+    <p>${t('Existing ledgers reopen with their saved paths. Versions that skipped .s.json or ..json cannot recover those names from a ledger alone. Start a new scan from the original ZIPs and save a new ledger to include them.', '旧清单仍可打开，但无法恢复当时未收录的 .s.json 或 ..json 等路径。若需要检查这些文件，请用原始 ZIP 重新开始检查并保存新清单。')}</p>
     <h3>${t('Privacy and limits', '隐私与限制')}</h3>
     <p>${t('Files are processed in browser memory. Closing or reloading this tab clears the session. Saved ledgers and CSVs contain filenames. Keep them private. The counts-only export omits names, dates and CRCs.', '文件在浏览器内存中处理。关闭或刷新标签页会清空会话。清单和 CSV 含有文件名，请妥善保管。汇总报告不含名称、日期和 CRC。')}</p>
     <p>${t('A session supports up to 512 ZIPs, 500,000 directory entries, 128 MiB of indexes and 64 Mi characters of stored paths. A ledger can be up to 192 MiB. Available memory can lower these limits.', '单次最多支持 512 个 ZIP、50 万条目录记录、128 MiB 索引和约 6,710 万个路径字符。单份清单不超过 192 MiB。实际容量受设备内存限制。')}</p>

@@ -1,11 +1,28 @@
 import type { Series, Summary } from './analyze.ts';
+import type { Part } from './model.ts';
 
 export function serial(index: number) {
   return 'S' + String(index + 1).padStart(2, '0');
 }
 
-export function staging(group: Series, index: number) {
-  return group.known ? group.key + '/' : 'isolated-' + serial(index) + '/';
+// FNV-1a over a canonical index. This is a stable folder label, not a content
+// checksum. Keeping it ASCII avoids reserved device names and case-folding on
+// Windows. Every input part already has its retained entries in sorted order.
+export function isolatedKey(part: Part): string {
+  const encoder = new TextEncoder();
+  let hash = 0xcbf29ce484222325n;
+  function append(row: readonly unknown[]) {
+    for (const byte of encoder.encode(JSON.stringify(row) + '\n')) {
+      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+    }
+  }
+  append([part.name, part.bytes, part.records, part.indexBytes, part.expanded]);
+  for (const entry of part.entries) append(entry);
+  return 'isolated-' + hash.toString(16).padStart(16, '0');
+}
+
+export function staging(group: Series) {
+  return group.key + '/';
 }
 
 export function gapsFor(group: Series) {
@@ -32,8 +49,11 @@ export function privatePlan(s: Summary, chinese: boolean): Blob {
     t('Conflicting paths', '冲突路径') + ' · ' + s.counts.conflicts,
     t('Missing part numbers', '卷号缺口') + ' · ' + s.missingParts,
   ];
+  if (s.unknownArchives) lines.push(
+    t('S01-style labels can change. Use the full isolated-… folder names and verify any old numbered folders against their ZIP names.',
+      'S01 等序号可能变化，请使用完整的 isolated-… 目录名，并对照原 ZIP 文件名核实旧编号目录。'));
   for (const [index, group] of s.series.entries()) {
-    lines.push('', serial(index) + ' · ' + staging(group, index));
+    lines.push('', serial(index) + ' · ' + staging(group));
     if (!group.known) lines.push(t('Unknown ZIP name. Keep isolated.', '未识别卷号，请单独存放。'));
     if (group.gaps.length) lines.push(t('Check these part numbers', '请核对卷号') + ' · ' + gapsFor(group));
     lines.push(

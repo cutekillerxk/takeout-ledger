@@ -1,4 +1,5 @@
-import { byText, isMedia, limits, origin, sidecarTarget, type Entry, type Part } from './model.ts';
+import { byText, expect, isMedia, limits, origin, sidecarTarget, type Entry, type Part } from './model.ts';
+import { isolatedKey } from './plan.ts';
 
 export interface Volume {
   name: string;
@@ -49,7 +50,7 @@ export interface Summary {
 
 export type Section = 'conflicts' | 'split' | 'loose' | 'repeats' | 'media';
 export type Risk = 'content' | 'metadata' | 'ambiguous' | 'portable' | 'repeat';
-export type State = 'paired' | 'split' | 'unpaired' | 'ambiguousMedia' | 'ambiguousNote' | 'orphan';
+export type State = 'paired' | 'split' | 'unpaired' | 'ambiguousMedia' | 'ambiguousNote' | 'orphan' | 'matchedNote';
 
 export interface Ref {
   volume: number;
@@ -59,6 +60,7 @@ export interface Ref {
 export interface Item extends Ref {
   state: State;
   note?: Ref;
+  media?: Ref;
   risk?: Risk;
 }
 
@@ -137,14 +139,18 @@ class Dependencies {
 function scaffold(parts: Part[]): Summary {
   const series: Series[] = [], volumes: Volume[] = [];
   const ids = new Map<string, number>();
+  const assigned = new Set<string>();
   let records = 0, bytes = 0, expanded = 0, indexBytes = 0, unknownArchives = 0, missingParts = 0;
   const ordinals: number[] = [];
   for (const part of parts) {
-    const { series: key, recognized, ordinal, token } = origin(part.name);
-    let id = ids.get(key);
+    const { series: identity, recognized, ordinal, token } = origin(part.name);
+    let id = ids.get(identity);
     if (id === undefined) {
+      const key = recognized ? identity : isolatedKey(part);
+      expect(!assigned.has(key), 'folderConflict');
+      assigned.add(key);
       id = series.length;
-      ids.set(key, id);
+      ids.set(identity, id);
       series.push({ key, known: recognized, volumes: [], gaps: [], media: 0, split: 0, risks: 0, bytes: 0, expanded: 0 });
     }
     if (!recognized) unknownArchives++;
@@ -194,6 +200,64 @@ function byPath(a: Item, b: Item) {
   return byText(a.entry[0], b.entry[0]) || a.volume - b.volume;
 }
 
+const fold = (path: string) => path.normalize('NFC').toLowerCase();
+
+function overlapsSeries(items: Item[], volumes: Volume[]) {
+  const seen = new Set<number>();
+  for (const item of items) {
+    const id = volumes[item.volume].series;
+    if (seen.has(id)) return true;
+    seen.add(id);
+  }
+  return false;
+}
+
+// A matching JSON is normally nested in its media row. Include it as a
+// first-class occurrence when its own path collides with an unmatched JSON.
+// Distinct suffixes can target the same photo without sharing a disk path.
+function collisionGroups(rows: Item[], volumes: Volume[]): Group[] {
+  const media: Item[] = [];
+  const notes: Bucket<Item> = new Map();
+  const extras = new Set<Item>();
+  for (const item of rows) {
+    if (item.state === 'orphan' || item.state === 'ambiguousNote') {
+      index(notes, fold(item.entry[0]), item);
+      if (item.state === 'ambiguousNote') extras.add(item);
+    } else {
+      media.push(item);
+      if (item.note) {
+        const note: Item = { ...item.note, state: 'matchedNote', media: { entry: item.entry, volume: item.volume } };
+        index(notes, fold(note.entry[0]), note);
+      }
+    }
+  }
+
+  const ambiguous = media.some(item => item.state === 'ambiguousMedia');
+  let risk = media.length > 1 || ambiguous ? classify(media) : undefined;
+  let withinSeries = ambiguous || overlapsSeries(media, volumes);
+  const standalone: Group[] = [];
+  for (const candidates of notes.values()) {
+    if (!Array.isArray(candidates)) continue;
+    const first = candidates[0].entry;
+    const noteRisk = candidates.some(item => item.entry[0] !== first[0]) ? 'portable'
+      : candidates.some(item => different(first, item.entry)) ? 'metadata' : 'repeat';
+    const local = overlapsSeries(candidates, volumes);
+    if (!risk) {
+      // The matched note is included in the private CSV on its media row.
+      if (candidates.some(item => item.media)) media[0].risk = noteRisk;
+      standalone.push({ items: candidates, risk: noteRisk, withinSeries: local });
+      continue;
+    }
+    // One finding per affected media path. Preserve unmatched evidence and
+    // local ambiguity even if a cross-series content difference ranks first.
+    if (risk === 'repeat' && noteRisk !== 'repeat') risk = noteRisk;
+    withinSeries ||= local;
+    for (const note of candidates) if (!note.media) extras.add(note);
+  }
+  if (!risk) return standalone;
+  return [{ items: [...media, ...extras], risk, withinSeries }];
+}
+
 export function analyze(parts: Part[]): Analysis {
   const summary = scaffold(parts);
   const { volumes, series } = summary;
@@ -215,9 +279,6 @@ export function analyze(parts: Part[]): Analysis {
           const item: Item = { volume, entry, state: 'unpaired' };
           media.push(item);
           index(exact, path, item);
-          // This folded key identifies potential overwrite risks only. It never
-          // grants permission to pair files on case-insensitive filesystems.
-          index(portable, path.normalize('NFC').toLowerCase(), item);
         } else {
           const target = sidecarTarget(path);
           if (target) {
@@ -228,8 +289,12 @@ export function analyze(parts: Part[]): Analysis {
         }
       }
     }
-    for (const bucket of exact.values()) {
+    for (const [target, bucket] of exact) {
+      // Group warnings by their folded target only after matching exact names.
+      // An unmatched JSON remains in the index even without any media present.
+      const key = fold(target);
       if (!Array.isArray(bucket)) {
+        index(portable, key, bucket);
         loose.push(bucket);
         if (bucket.state === 'orphan') summary.unpairedNotes++;
         else summary.unpairedMedia++;
@@ -238,6 +303,7 @@ export function analyze(parts: Part[]): Analysis {
       if (bucket.length === 2 && bucket[0].state !== bucket[1].state) {
         const [item, note] = bucket[0].state === 'orphan' ? [bucket[1], bucket[0]] : bucket;
         item.note = { volume: note.volume, entry: note.entry };
+        index(portable, key, item);
         summary.matched++;
         if (item.volume !== note.volume) {
           item.state = 'split';
@@ -251,6 +317,7 @@ export function analyze(parts: Part[]): Analysis {
       const hasMedia = bucket.some(x => x.state === 'unpaired');
       const hasNotes = bucket.some(x => x.state === 'orphan');
       for (const item of bucket) {
+        index(portable, key, item);
         loose.push(item);
         if (hasMedia && hasNotes) {
           item.state = item.state === 'orphan' ? 'ambiguousNote' : 'ambiguousMedia';
@@ -263,20 +330,18 @@ export function analyze(parts: Part[]): Analysis {
   }
 
   for (const value of portable.values()) {
-    if (!Array.isArray(value) && value.state !== 'ambiguousMedia') continue;
-    const items = Array.isArray(value) ? value : [value];
-    const risk = classify(items);
-    const seen = new Set<number>();
-    for (const item of items) {
-      item.risk = risk;
-      seen.add(volumes[item.volume].series);
-    }
-    const withinSeries = seen.size < items.length || risk === 'ambiguous';
-    const issue = { items, risk, withinSeries };
-    if (risk === 'repeat') repeats.push(issue);
-    else {
-      for (const id of seen) series[id].risks++;
-      conflicts.push(issue);
+    if (!Array.isArray(value)) continue;
+    for (const issue of collisionGroups(value, volumes)) {
+      const seen = new Set<number>();
+      for (const item of issue.items) {
+        item.risk = issue.risk;
+        seen.add(volumes[item.volume].series);
+      }
+      if (issue.risk === 'repeat') repeats.push(issue);
+      else {
+        for (const id of seen) series[id].risks++;
+        conflicts.push(issue);
+      }
     }
   }
   summary.clusters = dependencies.list(volumes);
@@ -288,8 +353,9 @@ export function analyze(parts: Part[]): Analysis {
 export function resultPage(report: Analysis, section: Section, search = '', number = 1): ResultPage {
   const needle = search.trim().normalize('NFC').toLowerCase();
   const source: (Group | Item)[] = report[section];
-  const matches = (item: Item) => item.entry[0].normalize('NFC').toLowerCase().includes(needle)
-    || item.note?.entry[0].normalize('NFC').toLowerCase().includes(needle);
+  const matches = (item: Item) => fold(item.entry[0]).includes(needle)
+    || (item.note && fold(item.note.entry[0]).includes(needle))
+    || (item.media && fold(item.media.entry[0]).includes(needle));
   const results = needle
     ? source.filter(x => 'items' in x ? x.items.some(matches) : matches(x))
     : source;

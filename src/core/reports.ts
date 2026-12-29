@@ -50,7 +50,7 @@ export function privateCSV(report: Analysis): Blob {
   function record({ volume, entry, state, risk, note }: Item) {
     const archive = volumes[volume];
     const group = report.summary.series[archive.series];
-    row([group.known ? group.key : 'isolated', archive.name, entry[0], entry[1], hex32(entry[2]), state,
+    row([group.key, archive.name, entry[0], entry[1], hex32(entry[2]), state,
       risk ?? '', note ? volumes[note.volume].name : '', note?.entry[0] ?? '', note?.entry[1] ?? '',
       note ? hex32(note.entry[2]) : '']);
   }

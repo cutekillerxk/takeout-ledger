@@ -27,8 +27,8 @@ function counters(s: Summary) {
   return html`<div class="statline">
     <span><b>${numbers(s.volumes.length)}</b> ${t(s.volumes.length === 1 ? 'ZIP' : 'ZIPs', '个 ZIP')}</span>
     <span><b>${numbers(s.series.length)}</b> ${t('series', '个系列')}</span>
-    <span><b>${numbers(s.counts.media)}</b> ${t('media files', '份媒体')}</span>
-    <span><b>${numbers(s.matched)}</b> ${t('JSON matches', '组 JSON 配对')}</span>
+    <span><b>${numbers(s.counts.media)}</b> ${t(s.counts.media === 1 ? 'media file' : 'media files', '份媒体')}</span>
+    <span><b>${numbers(s.matched)}</b> ${t(s.matched === 1 ? 'JSON match' : 'JSON matches', '组 JSON 配对')}</span>
   </div>`;
 }
 
@@ -39,7 +39,7 @@ function compactPlan(s: Summary) {
       <p class="caption">${t('Use a separate folder for each series.', '每个系列分别存放在独立文件夹中。')}</p>
       <div class="series-list">${s.series.slice(0, 4).map((series, i) => html`<div class="series-entry">
         <div class="row-top"><span class="series-badge">${serial(i)}</span>
-          <span class="mono">${series.known ? series.key : t('Isolated ZIP', '独立 ZIP')}</span></div>
+          <span class="mono">${series.key}</span></div>
         <div class="tokens">${series.volumes.slice(0, 8).map(id => html`<span class="token" title="${s.volumes[id].name}">
           ${s.volumes[id].token || t('Unknown number', '未知卷号')}</span>`)}
           ${series.volumes.length > 8 && html`<span class="token">+${series.volumes.length - 8}</span>`}</div>
@@ -63,7 +63,7 @@ export function tabs(s: Summary, section: Section) {
   </div>`;
 }
 
-export function dashboard(s: Summary, demo: boolean, skipped: number, section: Section, result: ResultPage, query: string) {
+export function dashboard(s: Summary, demo: boolean, skipped: number, section: Section, result: ResultPage, query: string, restoredSubset: boolean) {
   return html`<div class="wrap dashboard">
     <section class="dash-head">
       <div>
@@ -79,6 +79,8 @@ export function dashboard(s: Summary, demo: boolean, skipped: number, section: S
     </section>
     ${counters(s)}
     ${skipped > 0 && html`<p class="notice">${icon('check')} ${t('Already indexed ZIPs skipped', '跳过已收录的 ZIP')} · ${numbers(skipped)}</p>`}
+    ${restoredSubset && html`<p class="notice restored">${icon('info')}
+      ${t('Ledgers store selected names only. If yours predates .s.json and ..json support, start a new scan with the original ZIPs to include those files.', '清单只包含当时收录的名称。若清单来自尚未支持 .s.json 和 ..json 的版本，请用原始 ZIP 重新开始检查，以收录这些文件。')}</p>`}
     ${s.missingParts > 0 && html`<button class="notice attention" data-act="plan">${icon('warn')}
       ${t('Missing part numbers', '卷号缺口')} · ${numbers(s.missingParts)} · ${t('Review ZIP plan', '查看分卷计划')} ${icon('arrow', 15)}</button>`}
     ${s.unknownArchives > 0 && html`<button class="notice attention" data-act="plan">${icon('info')}
@@ -98,9 +100,9 @@ export function dashboard(s: Summary, demo: boolean, skipped: number, section: S
   </div>`;
 }
 
-function detail(s: Summary, item: Item) {
+function detail(s: Summary, item: Item, showPath: boolean, showNote: boolean) {
   const volume = s.volumes[item.volume];
-  const note = item.note;
+  const { note, media } = item;
   return html`<details class="occurrence">
     <summary>
       <span class="part-badge mono" title="${volume.name}">${shortPart(volume)}</span>
@@ -111,6 +113,8 @@ function detail(s: Summary, item: Item) {
         ${item.state === 'split' && note ? t('JSON in ', 'JSON 在 ') + shortPart(s.volumes[note.volume]) : statuses()[item.state]}
       </span>
       ${icon('chevron', 15)}
+      ${showPath && html`<span class="variant-path mono">${item.entry[0]}</span>`}
+      ${showNote && note && html`<span class="variant-path mono">JSON · ${note.entry[0]}</span>`}
     </summary>
     <dl class="inspect">
       <div><dt>ZIP</dt><dd>${volume.name}</dd></div>
@@ -118,13 +122,17 @@ function detail(s: Summary, item: Item) {
       <div><dt>${t('Bytes · CRC32', '字节 · CRC32')}</dt><dd>${numbers(item.entry[1])} · ${hex32(item.entry[2])}</dd></div>
       ${note && html`<div><dt>JSON · ZIP</dt><dd>${s.volumes[note.volume].name}</dd></div>
         <div><dt>JSON</dt><dd>${note.entry[0]}</dd></div>
-        <div><dt>JSON · CRC32</dt><dd>${hex32(note.entry[2])}</dd></div>`}
+        <div><dt>${t('JSON bytes · CRC32', 'JSON 字节 · CRC32')}</dt><dd>${numbers(note.entry[1])} · ${hex32(note.entry[2])}</dd></div>`}
+      ${media && html`<div><dt>${t('Media ZIP', '媒体所在 ZIP')}</dt><dd>${s.volumes[media.volume].name}</dd></div>
+        <div><dt>${t('Media path', '媒体路径')}</dt><dd>${media.entry[0]}</dd></div>`}
     </dl>
   </details>`;
 }
 
 function card(s: Summary, row: Row, section: Section) {
   const firstPath = row.items[0].entry[0];
+  const showPath = row.items.some(item => item.entry[0] !== firstPath);
+  const showNote = row.items.some(item => item.note?.entry[0] !== row.items[0].note?.entry[0]);
   const risk = row.risk ?? row.items[0].risk;
   const warning = risk && risk !== 'repeat';
   return html`<article class="surface record">
@@ -136,10 +144,10 @@ function card(s: Summary, row: Row, section: Section) {
       ${risk && html`<span class="risk ${warning ? 'danger' : ''}">
         ${warning && icon('warn', 15)} ${risks()[risk]}</span>`}
     </div>
-    <div class="occurrences">${row.items.map(item => detail(s, item))}</div>
+    <div class="occurrences">${row.items.map(item => detail(s, item, showPath, showNote))}</div>
     ${row.omitted > 0 && html`<p class="record-tip">+${numbers(row.omitted)} ${t('more in the private CSV.', '条记录，请查看私人 CSV。')}</p>`}
     ${section === 'conflicts' && html`<p class="record-tip">${icon('info', 16)}
-      ${row.withinSeries ? t('This conflict occurs within one series. Inspect the original ZIPs separately.', '同一系列内发生冲突，请分别检查原始 ZIP。')
+      ${row.withinSeries ? t('At least one series has an internal conflict. Keep the affected ZIPs separate while you check the paths.', '至少一个系列内部存在冲突。请分开存放相关 ZIP，逐一核对路径。')
         : t('Keep each version with its own series. Avoid extracting both to one folder.', '请将各版本与各自系列存放在一起，避免解压到同一文件夹。')}</p>`}
   </article>`;
 }
@@ -175,8 +183,9 @@ export function plan(s: Summary, demo: boolean) {
     </dl>
     <p class="caption">${t('Based on declared sizes, before filesystem overhead. Check every series against the original part list, including the last ZIP.', '基于目录标示大小，不含文件系统开销。请核对每个系列的原始列表，特别是最后一卷。')}</p>
     <button class="btn secondary" data-act="save-plan">${icon('down')} ${t('Save private plan', '下载私人计划')} · TXT</button>
+    ${s.unknownArchives > 0 && html`<p class="caption">${t('S01 and S02 are display labels. Use the full isolated-… folder names. Check any older isolated-S01 folders against the original ZIP names first.', 'S01、S02 只是显示序号。请使用完整的 isolated-… 目录名。若已有 isolated-S01 等旧目录，先对照原 ZIP 文件名确认归属。')}</p>`}
     ${s.series.map((group, index) => html`<section class="plan-group">
-      <h3><span class="series-badge">${serial(index)}</span> <span class="mono">${staging(group, index)}</span></h3>
+      <h3><span class="series-badge">${serial(index)}</span> <span class="mono">${staging(group)}</span></h3>
       ${!group.known && html`<p class="gap">${t('Unknown archive name. This ZIP is isolated.', '文件名未识别，此 ZIP 已独立处理。')}</p>`}
       ${group.gaps.length > 0 && html`<p class="gap">${t('Check parts', '请核对卷号')} ${gapsFor(group)}</p>`}
       <p class="caption">${t('Expanded', '预计解压')} ${bytes(group.expanded)} · ${t('Conflicts', '冲突')} ${numbers(group.risks)}</p>

@@ -53,6 +53,7 @@ export const statuses = (): Record<State, string> => ({
   split: t('Different ZIP', '跨卷配对'),
   unpaired: t('No matching JSON', '未匹配到 JSON'),
   orphan: t('No matching media', '未匹配到媒体'),
+  matchedNote: t('JSON with a media match', '已匹配媒体的 JSON'),
   ambiguousMedia: t('Multiple candidates', '存在多个候选'),
   ambiguousNote: t('Unresolved JSON', 'JSON 归属不明'),
 });
@@ -71,7 +72,8 @@ export const errors = (): Record<Problem, string> => ({
   tooManyPaths: t('Indexed paths exceed 64 Mi characters. Check smaller batches.', '路径总长度超过 64 Mi 字符，请分批检查。'),
   ledgerLimit: t('This ledger exceeds 192 MiB. Use a smaller batch.', '清单超过 192 MiB，请分批检查。'),
   badLedger: t('The file is not a complete Takeout Ledger v1 snapshot. Try the original ZIPs.', '清单格式不正确或文件不完整。请尝试原始 ZIP。'),
-  partConflict: t('A ZIP with this part number has a different index. Verify both versions separately before continuing.', '同一卷号出现不同索引。请分别检查两个版本后再继续。'),
+  partConflict: t('A ZIP of the same name or part number has a different index. Check both versions separately. For an older ledger, start a new scan from the original ZIPs.', '相同文件名或卷号出现不同索引。请分别检查两个版本。若使用旧清单，请用原始 ZIP 重新开始检查。'),
+  folderConflict: t('Two isolated ZIPs received the same folder label. Give one a distinct filename and check again.', '两个独立 ZIP 的建议目录相同。请为其中一个 ZIP 设置不同的文件名后重新检查。'),
   readFailed: t('Unable to read this selection. Check file access and available memory.', '读取失败，请检查文件权限和剩余内存。'),
   cancelled: t('Scan cancelled.', '已取消检查。'),
 });
