@@ -28,7 +28,7 @@
 
 年份目录和相册目录里都可能有一张 `IMG_0211(1).JPG`，两份文件的字节数恰好相同，但 CRC32 不同，提示内容可能有差异。[immich-go #1473](https://github.com/simulot/immich-go/issues/1473) 和 [PR #1474 的实测反馈](https://github.com/simulot/immich-go/pull/1474)记录了按文件名和大小去重时误跳过不同 JPEG 的案例。
 
-[用红蓝两张合成照片复现实验](docs/immich-go/README.md)。在 immich-go v0.32.0 的本地归档测试中，两张照片单独处理都能保留。一起处理时，程序退出码为 0，却只保存了一张。更换第二张的文件名并相应调整 JSON 后，两张都能保留。
+[切换同名照片、改名后的照片和完全相同的副本](https://cutekillerxk.github.io/replay-notes/?lang=zh#photos)。在 [immich-go v0.32.0 的本地归档测试](docs/immich-go/README.md)中，两张照片单独处理都能保留。一起处理时，程序退出码为 0，却只保存了一张。更换第二张的文件名并相应调整 JSON 后，两张都能保留。
 
 遇到这种情况，即使路径冲突为零，也会出现「**导入去重风险**」页签，列出需要核对的 ZIP 和路径。请保存私人分卷计划，或按 CSV 的 `import_group` 列筛选同一组文件，例如 `IM-001`。保留所有原件，导入后将每份原件与目标库中保存的文件逐一比较，或比对各自的文件校验值。风险提示本身无法证明导入工具实际漏掉了文件。[查看判定规则和适用范围](docs/format.md#cross-folder-import-risks)。
 
